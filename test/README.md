@@ -70,11 +70,14 @@ Always check the diff of `test/expected` / `test/corpus` before committing an
 
 After the samples, every built-in compressor (ZIP, 7z, TAR and its
 compressed forms, gz, bz2, xz, zst, LHA, CAB; Zstandard at levels 1, 2, 3,
-5, 6, 8 and 12, one per strategy) is
+5, 6, 8, 12, 13, 15, 18 and 20, one per strategy) is
 checked without reference file: the content of `zip/deflate.zip` plus a
 generated 1.5 MB file is compressed (the 1.5 MB file alone for the
 single-file formats), extracted by Arcana, and the files are compared
 (SHA-256 and size). A difference or an error shows as `DIFF compress/<ext>`.
+Zstandard options are then checked on a 4.6 MB file (three copies of the
+1.5 MB one): fast level -5, two threads (`-T2`, several jobs), long
+distance matching (`-long22`), alone and together.
 The filter applies: `build.bat test compress` runs only this step (and the
 samples whose path contains "compress").
 

@@ -21,6 +21,7 @@ import java.io.InputStream;
 import java.nio.file.Path;
 import java.util.List;
 import be.stef.arcana.compressor.ArchiveCompressor;
+import be.stef.arcana.compressor.ZstdOptions;
 import be.stef.arcana.detector.ArchiveDetector;
 import be.stef.arcana.util.ExtractionGuard;
 import be.stef.arcana.util.ExtractionLimits;
@@ -509,7 +510,9 @@ public final class Arcana {
      *   -p &lt;password&gt;  Password for encrypted archives (ZIP, 7z, RAR)
      *   -f &lt;format&gt;   Force archive format for extraction
      *   -t &lt;format&gt;   Target format for compression
-     *   -l &lt;level&gt;    Compression level 0-9 (for 7z and xz, default 6), 1-12 (zst, tar.zst, default 3)
+     *   -l &lt;level&gt;    Compression level 0-9 (for 7z and xz, default 6), 1-22 (zst, tar.zst, default 3; -1 to -131072: faster)
+     *   -T &lt;n&gt;        Threads for zst and tar.zst (0 = one per processor, default 1)
+     *   --long[=n]     Long distance matching for zst and tar.zst (window 2^n, 10 to 27, default 27 = 128 MiB)
      *
      * Extract formats : zip rar 7z tar tar.gz tar.bz2 tar.xz tar.lz4 tar.zst tar.br
      *                   gz bz2 xz lzma Z lz4 zst snappy br
@@ -543,6 +546,9 @@ public final class Arcana {
         final java.util.List<String> positional = new java.util.ArrayList<String>();
         String password = null, forcedFmt = null, targetFmt = null, outputDir = null;
         int level = -1;
+        boolean levelGiven = false;
+        int threads = -1;
+        int longLog = -1;
         boolean listOnly = false;
 
         for (int i = 1; i < args.length; i++) {
@@ -553,8 +559,17 @@ public final class Arcana {
             else if (a.equals("-t") && i+1 < args.length) { targetFmt = args[++i]; }
             else if (a.equals("-o") && i+1 < args.length) { outputDir = args[++i]; }
             else if (a.equals("-l") && i+1 < args.length) {
-                try { level = Integer.parseInt(args[++i]); }
+                try { level = Integer.parseInt(args[++i]); levelGiven = true; }
                 catch (NumberFormatException e) { System.err.println("Invalid level: " + args[i]); System.exit(1); }
+            }
+            else if (a.equals("-T") && i+1 < args.length) {
+                try { threads = Integer.parseInt(args[++i]); if (threads < 0) throw new NumberFormatException(); }
+                catch (NumberFormatException e) { System.err.println("Invalid number of threads: " + args[i]); System.exit(1); }
+            }
+            else if (a.equals("--long")) { longLog = be.stef.arcana.formats.zstd.ZstdOutputStream.DEFAULT_LONG_WINDOW_LOG; }
+            else if (a.startsWith("--long=")) {
+                try { longLog = Integer.parseInt(a.substring(7)); if (longLog < 10 || longLog > be.stef.arcana.formats.zstd.ZstdOutputStream.MAX_LONG_WINDOW_LOG) throw new NumberFormatException(); }
+                catch (NumberFormatException e) { System.err.println("Invalid window log: " + a + " (10 to " + be.stef.arcana.formats.zstd.ZstdOutputStream.MAX_LONG_WINDOW_LOG + ")"); System.exit(1); }
             }
             else if (!a.startsWith("-")) { positional.add(a); }
             else { System.err.println("Unknown option: " + a); printUsage(); System.exit(1); }
@@ -665,6 +680,14 @@ public final class Arcana {
                 final File archive = new File(positional.get(1));
                 if (!source.exists()) { System.err.println("Source not found: " + source); System.exit(1); }
                 final ArchiveCompressor comp = resolveCompressor(targetFmt, archive, level, password != null ? password.getBytes("UTF-8") : null);
+                if (comp instanceof ZstdOptions) {
+                    final ZstdOptions zo = (ZstdOptions) comp;
+                    if (levelGiven) zo.setLevel(level); // negative levels too (-1 means "default" for the other formats)
+                    if (threads >= 0) zo.setThreads(threads);
+                    if (longLog > 0) zo.setLongWindowLog(longLog);
+                } else if (threads >= 0 || longLog > 0) {
+                    System.err.println("Note: -T and --long only apply to zst and tar.zst, ignored.");
+                }
                 System.out.println("Compressing " + source + " -> " + archive);
                 final long t = System.currentTimeMillis();
                 comp.compress(source, archive);
@@ -793,7 +816,10 @@ public final class Arcana {
         System.out.println("  -p <password>  Password: decryption, or encryption with c (zip and 7z: AES-256)");
         System.out.println("  -f <format>    Force the input format (bypasses auto-detection)");
         System.out.println("  -t <format>    Force the output format of c");
-        System.out.println("  -l <level>     Compression level 0-9 for 7z and xz (default: 6), 1-12 for zst and tar.zst (default: 3)");
+        System.out.println("  -l <level>     Compression level 0-9 for 7z and xz (default: 6), 1-22 for zst and tar.zst (default: 3;");
+        System.out.println("                 -1 to -131072: faster and larger)");
+        System.out.println("  -T <n>         Threads for zst and tar.zst (0: one per processor; default: 1)");
+        System.out.println("  --long[=n]     Long distance matching for zst and tar.zst: window 2^n, 10 to 27 (default: 27 = 128 MiB)");
         System.out.println("  -n             With s: list the pieces without extracting");
         System.out.println();
         System.out.println("Examples:");

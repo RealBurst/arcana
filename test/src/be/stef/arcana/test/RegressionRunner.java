@@ -21,6 +21,7 @@ import be.stef.arcana.ArcanaFormat;
 import be.stef.arcana.ArchiveItem;
 import be.stef.arcana.ArchiveReader;
 import be.stef.arcana.analyze.Identification;
+import be.stef.arcana.compressor.ZstdCompressor;
 import be.stef.arcana.plugin.BuiltinFormat;
 import be.stef.arcana.plugin.FormatRegistry;
 import java.io.File;
@@ -178,7 +179,7 @@ public final class RegressionRunner {
                 if (!f.canCompress()) continue;
                 final boolean archive = f.getCategory() == BuiltinFormat.Category.ARCHIVE;
                 final boolean zstd = f.getFormat() == ArcanaFormat.ZSTD || f.getFormat() == ArcanaFormat.TAR_ZSTD;
-                final int[] levels = zstd ? new int[] {1, 2, 3, 5, 6, 8, 12} : new int[] {-1}; // each Zstandard strategy
+                final int[] levels = zstd ? new int[] {1, 2, 3, 5, 6, 8, 12, 13, 15, 18, 20} : new int[] {-1}; // each Zstandard strategy
                 for (final int level : levels) {
                     final String name = "compress/" + f.getExtensions()[0] + (level >= 0 ? "-l" + level : "");
                     if (!matches(name)) continue;
@@ -207,8 +208,55 @@ public final class RegressionRunner {
                     }
                 }
             }
+            runZstdOptions(work, big);
         } finally {
             delete(work);
+        }
+    }
+
+    /**
+     * Zstandard options on a 4.6 MB file (three copies of the 1.5 MB one, far
+     * apart): a fast level, several threads (three jobs of 2 MiB at level 1),
+     * long distance matching (repeats beyond the 512 KiB window of level 1).
+     */
+    private void runZstdOptions(final File work, final File big) throws IOException {
+        final File big3 = new File(work, "big3.bin");
+        final byte[] b = Files.readAllBytes(big.toPath());
+        try (OutputStream o = new java.io.BufferedOutputStream(new java.io.FileOutputStream(big3))) {
+            for (int i = 0; i < 3; i++) o.write(b);
+        }
+        final List<String> expected = new ArrayList<String>();
+        expected.add(big3.length() + " " + sha256(big3));
+        final int[][] variants = {{-5, 1, 0}, {-5, 2, 0}, {1, 2, 0}, {1, 1, 22}, {1, 2, 22}};
+        for (final int[] v : variants) {
+            final String name = "compress/zst-l" + v[0] + (v[1] > 1 ? "-T" + v[1] : "") + (v[2] > 0 ? "-long" + v[2] : "");
+            if (!matches(name)) continue;
+            final File archiveFile = new File(work, "options.zst");
+            final File out = new File(work, "out-options");
+            String result;
+            try {
+                final ZstdCompressor c = new ZstdCompressor(v[0]);
+                c.setThreads(v[1]);
+                c.setLongWindowLog(v[2]);
+                c.compress(big3, archiveFile);
+                Arcana.extractTo(archiveFile, out);
+                final List<String> got = new ArrayList<String>();
+                hashFiles(out, got);
+                result = got.equals(expected) ? null : "files differ";
+            } catch (final Exception e) {
+                result = "ERROR " + e.getClass().getSimpleName() + ": " + e.getMessage();
+            } finally {
+                archiveFile.delete();
+                delete(out);
+            }
+            if (result == null) {
+                ok++;
+                CONSOLE.println("OK       " + name);
+            } else {
+                diff++;
+                problems.add(name + ": " + result);
+                CONSOLE.println("DIFF     " + name + "  " + result);
+            }
         }
     }
 

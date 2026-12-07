@@ -21,9 +21,11 @@ import java.util.Arrays;
  * Finds the matches of a block in the window (the bytes before it in the
  * buffer). Strategies, by level (see {@link #forLevel}):
  * <ul>
- *   <li>"fast" (level 1): one hash table of positions (hash of the next 6
- *       bytes); the position one byte ahead is first tried with the last
- *       offset;</li>
+ *   <li>"fast" (level 1, and the negative levels -1 to -131072): one hash
+ *       table of positions (hash of the next 6 bytes); the position one byte
+ *       ahead is first tried with the last offset. A miss moves on by
+ *       (distance since the last match / 256) + acceleration bytes; the
+ *       acceleration is 1 at level 1 and 1 + N at level -N;</li>
  *   <li>"double fast" (levels 2 to 4): a second table hashed on 8 bytes is
  *       tried first, for longer matches;</li>
  *   <li>"greedy", "lazy", "lazy2" (levels 5 to 12): hash chains (every
@@ -32,6 +34,10 @@ import java.util.Arrays;
  *       found; lazy also searches one position further, lazy2 two, and keeps
  *       the later match when it is worth more (length against the cost of
  *       its offset).</li>
+ *   <li>"btlazy2" (levels 13 and 14): lazy2 over a binary tree
+ *       ({@link ZstdBinaryTree}) instead of the hash chains;</li>
+ *   <li>"btopt", "btultra", "btultra2" (levels 15 to 22): optimal parsing
+ *       ({@link ZstdOptimalParser}) over the binary tree.</li>
  * </ul>
  * The fast tables store buffer index + 1 (0 = empty) and are shifted when the
  * buffer slides; the hash chains store absolute positions + 1 (index in the
@@ -46,6 +52,7 @@ import java.util.Arrays;
  */
 final class ZstdMatchFinder {
 
+    private static final long PRIME_4 = 0x9E3779B185EBCA87L;
     private static final long PRIME_5 = 0xCF1BBCDCBBL;
     private static final long PRIME_6 = 0xCF1BBCDCBF9BL;
     private static final long PRIME_8 = 0xCF1BBCDCB7A56463L;
@@ -55,8 +62,17 @@ final class ZstdMatchFinder {
     static final int GREEDY = 3;
     static final int LAZY = 4;
     static final int LAZY2 = 5;
+    static final int BTLAZY2 = 6;
+    static final int BTOPT = 7;
+    static final int BTULTRA = 8;
+    static final int BTULTRA2 = 9;
 
-    /** Parameters of a level. For "double fast", hashLog is the short table and chainLog the long one. */
+    /**
+     * Parameters of a level. For "double fast", hashLog is the short table
+     * and chainLog the long one; for the binary tree strategies, chainLog is
+     * the tree table (two slots per position) and targetLength the length
+     * taken at once by the optimal parser.
+     */
     static final class Params {
         final int strategy;
         final int windowLog;
@@ -65,9 +81,16 @@ final class ZstdMatchFinder {
         final int searchLog;
         /** A match this long is taken without looking further (chain search and lazy evaluation). */
         final int targetLength;
+        /** Bytes hashed by the binary tree (4 to 6). */
+        final int minMatch;
 
         Params(final int strategy, final int windowLog, final int hashLog, final int chainLog, final int searchLog, final int targetLength) {
+            this(strategy, windowLog, hashLog, chainLog, searchLog, targetLength, 5);
+        }
+
+        Params(final int strategy, final int windowLog, final int hashLog, final int chainLog, final int searchLog, final int targetLength, final int minMatch) {
             this.strategy = strategy;
+            this.minMatch = minMatch;
             this.windowLog = windowLog;
             this.hashLog = hashLog;
             this.chainLog = chainLog;
@@ -76,7 +99,7 @@ final class ZstdMatchFinder {
         }
     }
 
-    /** Levels 1 to 12 (index = level). */
+    /** Levels 1 to 22 (index = level). */
     private static final Params[] LEVELS = {
         null,
         new Params(FAST, 19, 15, 0, 0, 0),
@@ -91,14 +114,42 @@ final class ZstdMatchFinder {
         new Params(LAZY2, 22, 20, 22, 5, 256),
         new Params(LAZY2, 22, 21, 22, 6, 256),
         new Params(LAZY2, 22, 22, 22, 7, 512),
+        new Params(BTLAZY2, 22, 21, 23, 4, 128, 4),
+        new Params(BTLAZY2, 22, 22, 23, 5, 256, 4),
+        new Params(BTOPT, 22, 22, 23, 3, 32, 4),
+        new Params(BTOPT, 22, 22, 23, 4, 48, 4),
+        new Params(BTOPT, 23, 22, 24, 5, 64, 4),
+        new Params(BTULTRA, 23, 22, 24, 5, 128, 4),
+        new Params(BTULTRA, 23, 23, 24, 7, 512, 4),
+        new Params(BTULTRA2, 24, 23, 25, 7, 512, 4),
+        new Params(BTULTRA2, 25, 24, 26, 8, 1024, 4),
+        new Params(BTULTRA2, 25, 24, 26, 9, 2048, 4),
     };
 
     /** Highest level with parameters. */
     static final int MAX_LEVEL = LEVELS.length - 1;
 
-    /** Parameters of {@code level} (1 to {@link #MAX_LEVEL}). */
+    /** Lowest (fastest) level, as the zstd tool. */
+    static final int MIN_LEVEL = -131072;
+
+    /**
+     * Parameters of {@code level} ({@link #MIN_LEVEL} to -1, 1 to
+     * {@link #MAX_LEVEL}; 0 is level 1). A negative level -N is "fast" with
+     * a smaller table and an acceleration of 1 + N (targetLength).
+     */
     static Params forLevel(final int level) {
+        if (level < 0) return new Params(FAST, 19, 14, 0, 0, 1 - Math.max(MIN_LEVEL, level));
         return LEVELS[Math.max(1, Math.min(MAX_LEVEL, level))];
+    }
+
+    /** Approximate memory of the match finder tables, in bytes. */
+    static long tableMemory(final Params params, final int windowSize) {
+        final int wlog = 31 - Integer.numberOfLeadingZeros(windowSize);
+        if (params.strategy == FAST) return 4L << params.hashLog;
+        if (params.strategy < BTLAZY2) return (4L << params.hashLog) + (4L << params.chainLog);
+        long m = (4L << Math.min(params.hashLog, wlog + 1)) + (4L << Math.min(params.chainLog, wlog + 1));
+        if (params.strategy >= BTULTRA) m += 4L << 16;
+        return m;
     }
 
     private final Params params;
@@ -116,8 +167,12 @@ final class ZstdMatchFinder {
     private int hcBase;
     /** Next absolute position to insert in the chains. */
     private int nextToUpdate;
-    /** Offset of the last match found by {@link #searchChain}. */
+    /** Offset of the last match found by {@link #searchChain} or {@link #searchTree}. */
     private int bestOffset;
+
+    // binary tree (levels 13 to 22) and optimal parser (15 to 22)
+    private final ZstdBinaryTree bt;
+    private final ZstdOptimalParser opt;
 
     /** Repeated offsets, as the decoder keeps them. */
     final int[] rep = {1, 4, 8};
@@ -129,6 +184,15 @@ final class ZstdMatchFinder {
     ZstdMatchFinder(final Params params, final int windowSize) {
         this.params = params;
         this.windowSize = windowSize;
+        if (params.strategy >= BTLAZY2) {
+            // tables no larger than the window needs (small inputs)
+            final int wlog = 31 - Integer.numberOfLeadingZeros(windowSize);
+            bt = new ZstdBinaryTree(Math.min(params.hashLog, wlog + 1), Math.min(params.chainLog, wlog + 1), params.searchLog, windowSize, params.minMatch, params.strategy >= BTULTRA);
+            opt = params.strategy >= BTOPT ? new ZstdOptimalParser(this, bt, params) : null;
+        } else {
+            bt = null;
+            opt = null;
+        }
         if (params.strategy == FAST) {
             shortLog = params.hashLog;
             shortTable = new int[1 << shortLog];
@@ -142,6 +206,14 @@ final class ZstdMatchFinder {
             shortTable = new int[1 << shortLog];
             longLog = params.chainLog;
             longTable = new int[1 << longLog];
+            hcHead = null;
+            hcChain = null;
+            hcMask = 0;
+        } else if (params.strategy >= BTLAZY2) {
+            shortLog = 0;
+            shortTable = null;
+            longLog = 0;
+            longTable = null;
             hcHead = null;
             hcChain = null;
             hcMask = 0;
@@ -160,6 +232,7 @@ final class ZstdMatchFinder {
     void slide(final int shift) {
         if (shortTable != null) shiftTable(shortTable, shift);
         if (longTable != null) shiftTable(longTable, shift);
+        if (bt != null) bt.slide(shift);
         if (hcHead != null) {
             hcBase += shift;
             if (hcBase > (1 << 30)) {
@@ -187,6 +260,8 @@ final class ZstdMatchFinder {
             Arrays.fill(hcHead, 0);
             Arrays.fill(hcChain, 0);
         }
+        if (bt != null) bt.reset();
+        if (opt != null) opt.reset();
         hcBase = 0;
         nextToUpdate = 0;
         rep[0] = 1;
@@ -199,9 +274,20 @@ final class ZstdMatchFinder {
      * {@code buf[lowest..start)}.
      */
     void find(final byte[] buf, final int lowest, final int start, final int end, final ZstdSequenceStore store) {
+        find(buf, lowest, start, end, store, true);
+    }
+
+    /**
+     * Same, for a part of a block ({@code newBlock} false: the part after a
+     * long distance match, see {@link ZstdBlockWriter}); the optimal parser
+     * only renews its statistics at a new block.
+     */
+    void find(final byte[] buf, final int lowest, final int start, final int end, final ZstdSequenceStore store, final boolean newBlock) {
         store.reset();
         if (params.strategy == FAST) fast(buf, lowest, start, end, store);
         else if (params.strategy == DOUBLE_FAST) doubleFast(buf, lowest, start, end, store);
+        else if (params.strategy >= BTOPT) opt.parse(buf, lowest, start, end, store, newBlock);
+        else if (params.strategy == BTLAZY2) lazy(buf, lowest, start, end, 2, store);
         else lazy(buf, lowest, start, end, params.strategy - GREEDY, store);
     }
 
@@ -222,13 +308,13 @@ final class ZstdMatchFinder {
             int offVal = 0;
             int mstart = ip;
             final int r0 = rep[0];
-            if (ip + 1 - r0 >= lowest && read32(buf, ip + 1) == read32(buf, ip + 1 - r0)) {
+            if (r0 > 0 && ip + 1 - r0 >= lowest && read32(buf, ip + 1) == read32(buf, ip + 1 - r0)) {
                 matchLen = 4 + count(buf, ip + 5, ip + 5 - r0, end);
                 offVal = 1;
                 mstart = ip + 1;
             }
             if (depth > 0 || matchLen == 0) {
-                final int ml = searchChain(buf, ip, lowest, end);
+                final int ml = search(buf, ip, lowest, end);
                 if (ml > matchLen) {
                     matchLen = ml;
                     offVal = bestOffset + 3;
@@ -244,7 +330,7 @@ final class ZstdMatchFinder {
                     ip++;
                     if (ip >= ilimit) break;
                     final int r = rep[0];
-                    if (ip - r >= lowest && read32(buf, ip) == read32(buf, ip - r)) {
+                    if (r > 0 && ip - r >= lowest && read32(buf, ip) == read32(buf, ip - r)) {
                         final int mlRep = 4 + count(buf, ip + 4, ip + 4 - r, end);
                         final int gain2 = mlRep * 3;
                         final int gain1 = matchLen * 3 - Util.highestBit(offVal) + 1;
@@ -254,7 +340,7 @@ final class ZstdMatchFinder {
                             mstart = ip;
                         }
                     }
-                    final int ml2 = searchChain(buf, ip, lowest, end);
+                    final int ml2 = search(buf, ip, lowest, end);
                     if (ml2 >= 4) {
                         final int gain2 = ml2 * 4 - Util.highestBit(bestOffset + 3);
                         final int gain1 = matchLen * 4 - Util.highestBit(offVal) + 4;
@@ -268,7 +354,7 @@ final class ZstdMatchFinder {
                     if (depth == 2 && ip + 1 < ilimit) {
                         ip++;
                         final int rr = rep[0];
-                        if (ip - rr >= lowest && read32(buf, ip) == read32(buf, ip - rr)) {
+                        if (rr > 0 && ip - rr >= lowest && read32(buf, ip) == read32(buf, ip - rr)) {
                             final int mlRep = 4 + count(buf, ip + 4, ip + 4 - rr, end);
                             final int gain2 = mlRep * 4;
                             final int gain1 = matchLen * 4 - Util.highestBit(offVal) + 1;
@@ -278,7 +364,7 @@ final class ZstdMatchFinder {
                                 mstart = ip;
                             }
                         }
-                        final int ml3 = searchChain(buf, ip, lowest, end);
+                        final int ml3 = search(buf, ip, lowest, end);
                         if (ml3 >= 4) {
                             final int gain2 = ml3 * 4 - Util.highestBit(bestOffset + 3);
                             final int gain1 = matchLen * 4 - Util.highestBit(offVal) + 7;
@@ -306,6 +392,23 @@ final class ZstdMatchFinder {
             anchor = ip;
         }
         store.addLastLiterals(buf, anchor, end - anchor);
+    }
+
+    private int search(final byte[] buf, final int ip, final int lowest, final int end) {
+        return bt != null ? searchTree(buf, ip, lowest, end) : searchChain(buf, ip, lowest, end);
+    }
+
+    /**
+     * Longest match for {@code buf[ip..]} in the binary tree (btlazy2);
+     * returns its length (0 if below 4) and sets {@link #bestOffset}.
+     */
+    private int searchTree(final byte[] buf, final int ip, final int lowest, final int end) {
+        final int n = bt.find(buf, ip, lowest, end, 4);
+        if (n == 0) return 0;
+        bestOffset = bt.matchOffset[n - 1];
+        int len = bt.matchLength[n - 1];
+        if (len == ZstdBinaryTree.CUT_LENGTH) len += count(buf, ip + len, ip + len - bestOffset, end);
+        return len;
     }
 
     /**
@@ -349,6 +452,7 @@ final class ZstdMatchFinder {
     private void fast(final byte[] buf, final int lowest, final int start, final int end, final ZstdSequenceStore store) {
         final int[] table = shortTable;
         final int hlog = shortLog;
+        final int accel = Math.max(1, params.targetLength);
         final int ilimit = end - 16;
         int anchor = start;
         int ip = start;
@@ -358,7 +462,7 @@ final class ZstdMatchFinder {
             final int cand = table[h] - 1;
             table[h] = ip + 1;
             final int r = rep[0];
-            if (ip + 1 - r >= lowest && read32(buf, ip + 1) == read32(buf, ip + 1 - r)) {
+            if (r > 0 && ip + 1 - r >= lowest && read32(buf, ip + 1) == read32(buf, ip + 1 - r)) {
                 final int len = 4 + count(buf, ip + 5, ip + 5 - r, end);
                 store.add(buf, anchor, ip + 1 - anchor, 1, len);
                 ip += 1 + len;
@@ -376,7 +480,7 @@ final class ZstdMatchFinder {
                 ip += len;
                 anchor = ip;
             } else {
-                ip += ((ip - anchor) >> 8) + 1;
+                ip += ((ip - anchor) >> 8) + accel;
                 continue;
             }
             if (ip < ilimit) {
@@ -404,7 +508,7 @@ final class ZstdMatchFinder {
             st[hs] = ip + 1;
             final int matchStart;
             final int r = rep[0];
-            if (ip + 1 - r >= lowest && read32(buf, ip + 1) == read32(buf, ip + 1 - r)) {
+            if (r > 0 && ip + 1 - r >= lowest && read32(buf, ip + 1) == read32(buf, ip + 1 - r)) {
                 final int len = 4 + count(buf, ip + 5, ip + 5 - r, end);
                 store.add(buf, anchor, ip + 1 - anchor, 1, len);
                 matchStart = ip + 1;
@@ -455,14 +559,42 @@ final class ZstdMatchFinder {
         store.addLastLiterals(buf, anchor, end - anchor);
     }
 
-    private void newOffset(final int offset) {
+    /**
+     * Forgets the repeated offsets (0: never used), for a job that starts in
+     * the middle of a frame without knowing what the decoder holds (see
+     * {@link ZstdJobs}): each one becomes known again after a new offset.
+     */
+    void invalidateRep() {
+        rep[0] = 0;
+        rep[1] = 0;
+        rep[2] = 0;
+    }
+
+    /**
+     * Fills the tables of "fast" and "double fast" with the positions of
+     * {@code buf[from..to)} (the history of a job); the other strategies
+     * insert the history on their own, from the lowest position.
+     */
+    void loadHistory(final byte[] buf, final int from, final int to) {
+        final int last = to - 16;
+        if (params.strategy == FAST) {
+            for (int i = from; i < last; i++) shortTable[hash6(buf, i, shortLog)] = i + 1;
+        } else if (params.strategy == DOUBLE_FAST) {
+            for (int i = from; i < last; i++) {
+                longTable[hash8(buf, i, longLog)] = i + 1;
+                shortTable[hash5(buf, i, shortLog)] = i + 1;
+            }
+        }
+    }
+
+    void newOffset(final int offset) {
         rep[2] = rep[1];
         rep[1] = rep[0];
         rep[0] = offset;
     }
 
     /** Number of equal bytes from {@code a} and {@code b}, {@code a} staying below {@code end}. */
-    private static int count(final byte[] buf, int a, int b, final int end) {
+    static int count(final byte[] buf, int a, int b, final int end) {
         final int start = a;
         while (a + 8 <= end && read64(buf, a) == read64(buf, b)) {
             a += 8;
@@ -479,7 +611,7 @@ final class ZstdMatchFinder {
         return a - start;
     }
 
-    private static int read32(final byte[] buf, final int i) {
+    static int read32(final byte[] buf, final int i) {
         return MemoryAccess.getInt(buf, MemoryAccess.BASE + i);
     }
 
@@ -487,11 +619,19 @@ final class ZstdMatchFinder {
         return MemoryAccess.getLong(buf, MemoryAccess.BASE + i);
     }
 
-    private static int hash5(final byte[] buf, final int i, final int log) {
+    static int hash3(final byte[] buf, final int i, final int log) {
+        return (int) ((((read32(buf, i) << 8) & 0xFFFFFFFFL) * PRIME_4) >>> (64 - log));
+    }
+
+    static int hash4(final byte[] buf, final int i, final int log) {
+        return (int) (((read32(buf, i) & 0xFFFFFFFFL) * PRIME_4) >>> (64 - log));
+    }
+
+    static int hash5(final byte[] buf, final int i, final int log) {
         return (int) (((read64(buf, i) << 24) * PRIME_5) >>> (64 - log));
     }
 
-    private static int hash6(final byte[] buf, final int i, final int log) {
+    static int hash6(final byte[] buf, final int i, final int log) {
         return (int) (((read64(buf, i) << 16) * PRIME_6) >>> (64 - log));
     }
 

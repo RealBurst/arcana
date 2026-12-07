@@ -25,26 +25,47 @@ import java.io.OutputStream;
 
 /**
  * Compressor for TAR + Zstandard archives (.tar.zst): files and directories,
- * levels 1 to 12 (see {@link ZstdOutputStream}).
+ * levels 1 to 22 and the fast levels -1 to -131072, several threads, long
+ * distance matching (see {@link ZstdOptions} and {@link ZstdOutputStream}).
  *
  * @author Stef
  * @since 1.2.0
  */
-public class TarZstdCompressor implements ArchiveCompressor {
+public class TarZstdCompressor implements ArchiveCompressor, ZstdOptions {
 
     private static final int BUFFER_SIZE = 65536;
 
     private final TarCompressor tar = new TarCompressor();
-    private final int level;
+    private int level;
+    private int threads = 1;
+    private int longWindowLog;
 
     /** Level {@link ZstdOutputStream#DEFAULT_LEVEL}. */
     public TarZstdCompressor() {
         this(ZstdOutputStream.DEFAULT_LEVEL);
     }
 
-    /** @param level 1 to 12 (values out of range are brought into it) */
+    /** @param level -131072 to -1, 1 to 22 (values out of range are brought into it) */
     public TarZstdCompressor(final int level) {
         this.level = level;
+    }
+
+    @Override
+    public TarZstdCompressor setLevel(final int level) {
+        this.level = level;
+        return this;
+    }
+
+    @Override
+    public TarZstdCompressor setThreads(final int threads) {
+        this.threads = threads;
+        return this;
+    }
+
+    @Override
+    public TarZstdCompressor setLongWindowLog(final int windowLog) {
+        this.longWindowLog = windowLog;
+        return this;
     }
 
     @Override
@@ -64,7 +85,7 @@ public class TarZstdCompressor implements ArchiveCompressor {
     @Override
     public void compress(final File source, final OutputStream out) throws IOException {
         final File abs = source.getAbsoluteFile(); // getParentFile() returns null on bare relative paths
-        final ZstdOutputStream zst = new ZstdOutputStream(out, level);
+        final ZstdOutputStream zst = new ZstdOutputStream(out, level, -1, threads, longWindowLog);
         final TarOutputStream tos = new TarOutputStream(zst);
         tar.addToTar(abs, abs.isDirectory() ? abs : abs.getParentFile(), tos);
         tos.finish(); // TAR end-of-archive inside the Zstandard frame

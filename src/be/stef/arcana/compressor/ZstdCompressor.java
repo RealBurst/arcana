@@ -26,26 +26,48 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 /**
- * Compressor for single Zstandard files (.zst): levels 1 to 12 (see
- * {@link ZstdOutputStream}). For directories, use {@link TarZstdCompressor}.
+ * Compressor for single Zstandard files (.zst): levels 1 to 22 and the fast
+ * levels -1 to -131072, several threads, long distance matching (see
+ * {@link ZstdOptions} and {@link ZstdOutputStream}). For directories, use
+ * {@link TarZstdCompressor}.
  *
  * @author Stef
  * @since 1.2.0
  */
-public class ZstdCompressor implements ArchiveCompressor {
+public class ZstdCompressor implements ArchiveCompressor, ZstdOptions {
 
     private static final int BUFFER_SIZE = 65536;
 
-    private final int level;
+    private int level;
+    private int threads = 1;
+    private int longWindowLog;
 
     /** Level {@link ZstdOutputStream#DEFAULT_LEVEL}. */
     public ZstdCompressor() {
         this(ZstdOutputStream.DEFAULT_LEVEL);
     }
 
-    /** @param level 1 to 12 (values out of range are brought into it) */
+    /** @param level -131072 to -1, 1 to 22 (values out of range are brought into it) */
     public ZstdCompressor(final int level) {
         this.level = level;
+    }
+
+    @Override
+    public ZstdCompressor setLevel(final int level) {
+        this.level = level;
+        return this;
+    }
+
+    @Override
+    public ZstdCompressor setThreads(final int threads) {
+        this.threads = threads;
+        return this;
+    }
+
+    @Override
+    public ZstdCompressor setLongWindowLog(final int windowLog) {
+        this.longWindowLog = windowLog;
+        return this;
     }
 
     @Override
@@ -65,7 +87,7 @@ public class ZstdCompressor implements ArchiveCompressor {
     @Override
     public void compress(final File source, final OutputStream out) throws IOException {
         if (source.isDirectory()) throw new IOException("Zstandard compresses a single file. Use TarZstdCompressor for directories.");
-        final ZstdOutputStream zst = new ZstdOutputStream(out, level, source.length());
+        final ZstdOutputStream zst = new ZstdOutputStream(out, level, source.length(), threads, longWindowLog);
         try (InputStream in = new BufferedInputStream(new FileInputStream(source), BUFFER_SIZE)) {
             final byte[] buf = new byte[BUFFER_SIZE];
             int n;
