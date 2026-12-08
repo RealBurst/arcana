@@ -209,6 +209,7 @@ public final class RegressionRunner {
                 }
             }
             runZstdOptions(work, big);
+            runSeveralSources(work, src, big);
         } finally {
             delete(work);
         }
@@ -243,6 +244,51 @@ public final class RegressionRunner {
                 final List<String> got = new ArrayList<String>();
                 hashFiles(out, got);
                 result = got.equals(expected) ? null : "files differ";
+            } catch (final Exception e) {
+                result = "ERROR " + e.getClass().getSimpleName() + ": " + e.getMessage();
+            } finally {
+                archiveFile.delete();
+                delete(out);
+            }
+            if (result == null) {
+                ok++;
+                CONSOLE.println("OK       " + name);
+            } else {
+                diff++;
+                problems.add(name + ": " + result);
+                CONSOLE.println("DIFF     " + name + "  " + result);
+            }
+        }
+    }
+
+    /**
+     * Several sources in one archive (the "Add to archive" of the Explorer
+     * menu): the folder docs/ of the payload and the 1.5 MB file, for each
+     * format that accepts several sources.
+     */
+    private void runSeveralSources(final File work, final File src, final File big) throws IOException {
+        final List<File> sources = new ArrayList<File>();
+        sources.add(new File(src, "docs"));
+        sources.add(big);
+        final List<String> expected = new ArrayList<String>();
+        hashFiles(new File(src, "docs"), expected);
+        expected.add(big.length() + " " + sha256(big));
+        Collections.sort(expected);
+        for (final BuiltinFormat f : FormatRegistry.builtins()) {
+            if (!f.canCompress()) continue;
+            final be.stef.arcana.compressor.ArchiveCompressor c = f.createCompressor(-1, null);
+            if (c == null || !c.supportsSeveralSources()) continue;
+            final String name = "compress/several-" + f.getExtensions()[0];
+            if (!matches(name)) continue;
+            final File archiveFile = new File(work, "several." + f.getExtensions()[0]);
+            final File out = new File(work, "out-several");
+            String result;
+            try {
+                c.compress(sources, archiveFile);
+                Arcana.extractTo(archiveFile, out);
+                final List<String> got = new ArrayList<String>();
+                hashFiles(out, got);
+                result = got.equals(expected) && new File(out, "docs").isDirectory() && new File(out, big.getName()).isFile() ? null : "files differ: " + got.size() + " extracted, " + expected.size() + " expected";
             } catch (final Exception e) {
                 result = "ERROR " + e.getClass().getSimpleName() + ": " + e.getMessage();
             } finally {

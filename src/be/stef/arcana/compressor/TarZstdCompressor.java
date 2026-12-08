@@ -84,10 +84,26 @@ public class TarZstdCompressor implements ArchiveCompressor, ZstdOptions {
     /** Writes the archive to {@code out}, which stays open. */
     @Override
     public void compress(final File source, final OutputStream out) throws IOException {
-        final File abs = source.getAbsoluteFile(); // getParentFile() returns null on bare relative paths
+        write(java.util.Collections.singletonList(source), out);
+    }
+
+    @Override
+    public boolean supportsSeveralSources() {
+        return true;
+    }
+
+    @Override
+    public void compress(final java.util.List<File> sources, final File target) throws IOException {
+        try (OutputStream fos = new BufferedOutputStream(new FileOutputStream(target), BUFFER_SIZE)) {
+            write(sources, fos);
+            fos.flush();
+        }
+    }
+
+    private void write(final java.util.List<File> sources, final OutputStream out) throws IOException {
         final ZstdOutputStream zst = new ZstdOutputStream(out, level, -1, threads, longWindowLog);
         final TarOutputStream tos = new TarOutputStream(zst);
-        tar.addToTar(abs, abs.isDirectory() ? abs : abs.getParentFile(), tos);
+        tar.addSources(sources, tos);
         tos.finish(); // TAR end-of-archive inside the Zstandard frame
         zst.finish(); // last block and checksum; the underlying stream stays open
     }

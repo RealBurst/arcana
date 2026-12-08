@@ -71,10 +71,28 @@ public class TarXzCompressor implements ArchiveCompressor {
 
     @Override
     public void compress(final File source, final OutputStream out) throws IOException {
-        final File abs = source.getAbsoluteFile(); // getParentFile() returns null on bare relative paths
-        final FinishableOutputStream xzos = ParallelXZOutputStream.create(out, new LZMA2Options(preset), totalSize(abs)); // multithreaded when possible
+        write(java.util.Collections.singletonList(source), out);
+    }
+
+    @Override
+    public boolean supportsSeveralSources() {
+        return true;
+    }
+
+    @Override
+    public void compress(final java.util.List<File> sources, final File target) throws IOException {
+        try (OutputStream fos = new BufferedOutputStream(new FileOutputStream(target), BUFFER_SIZE)) {
+            write(sources, fos);
+            fos.flush();
+        }
+    }
+
+    private void write(final java.util.List<File> sources, final OutputStream out) throws IOException {
+        long total = 0;
+        for (final File s : sources) total += totalSize(s.getAbsoluteFile());
+        final FinishableOutputStream xzos = ParallelXZOutputStream.create(out, new LZMA2Options(preset), total); // multithreaded when possible
         final TarOutputStream tos = new TarOutputStream(xzos);
-        tar.addToTar(abs, abs.isDirectory() ? abs : abs.getParentFile(), tos);
+        tar.addSources(sources, tos);
         tos.finish(); // write TAR end-of-archive into the XZ stream
         xzos.finish(); // write XZ index and footer; do NOT close the underlying stream
     }

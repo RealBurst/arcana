@@ -68,10 +68,19 @@ public class TarBz2Compressor implements ArchiveCompressor {
 
     @Override
     public void compress(File source, File target) throws IOException {
-        final File abs = source.getAbsoluteFile(); // getParentFile() returns null on bare relative paths
+        compress(java.util.Collections.singletonList(source), target);
+    }
+
+    @Override
+    public boolean supportsSeveralSources() {
+        return true;
+    }
+
+    @Override
+    public void compress(final java.util.List<File> sources, final File target) throws IOException {
         try (BZip2OutputStream bzos = new BZip2OutputStream(new BufferedOutputStream(new FileOutputStream(target), BUFFER_SIZE), blockSize)) {
             TarOutputStream tos = new TarOutputStream(bzos);
-            tar.addToTar(abs, abs.isDirectory() ? abs : abs.getParentFile(), tos);
+            tar.addSources(sources, tos);
             tos.finish();
             bzos.finish();
         }

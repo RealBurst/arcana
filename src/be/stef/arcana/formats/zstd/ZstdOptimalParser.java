@@ -47,7 +47,7 @@ package be.stef.arcana.formats.zstd;
  * first block twice, the first pass only to learn the statistics.
  *
  * @author Stef
- * @since 1.2.2
+ * @since 1.3.0
  */
 final class ZstdOptimalParser {
 

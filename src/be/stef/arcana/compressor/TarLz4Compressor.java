@@ -53,10 +53,26 @@ public class TarLz4Compressor implements ArchiveCompressor {
 
     @Override
     public void compress(final File source, final OutputStream out) throws IOException {
-        final File abs = source.getAbsoluteFile(); // getParentFile() returns null on bare relative paths
+        write(java.util.Collections.singletonList(source), out);
+    }
+
+    @Override
+    public boolean supportsSeveralSources() {
+        return true;
+    }
+
+    @Override
+    public void compress(final java.util.List<File> sources, final File target) throws IOException {
+        try (OutputStream fos = new BufferedOutputStream(new FileOutputStream(target), BUFFER_SIZE)) {
+            write(sources, fos);
+            fos.flush();
+        }
+    }
+
+    private void write(final java.util.List<File> sources, final OutputStream out) throws IOException {
         final LZ4OutputStream lz4 = new LZ4OutputStream(out);
         final TarOutputStream tos = new TarOutputStream(lz4);
-        tar.addToTar(abs, abs.isDirectory() ? abs : abs.getParentFile(), tos);
+        tar.addSources(sources, tos);
         tos.finish(); // write TAR end-of-archive into the LZ4 frame
         lz4.finish(); // write end mark and content checksum; do NOT close the underlying stream
     }

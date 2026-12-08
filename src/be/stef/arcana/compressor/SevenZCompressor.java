@@ -139,10 +139,21 @@ public class SevenZCompressor implements ArchiveCompressor {
      */
     @Override
     public void compress(final File source, final File target) throws IOException {
+        compress(java.util.Collections.singletonList(source), target);
+    }
+
+    @Override
+    public boolean supportsSeveralSources() {
+        return true;
+    }
+
+    /** Each source under its own name, relative to its parent (as a single source). */
+    @Override
+    public void compress(final List<File> sources, final File target) throws IOException {
         final byte[] startHeader;
         try (OutputStream fos = new BufferedOutputStream(new FileOutputStream(target), BUFFER_SIZE)) {
             fos.write(new byte[START_HEADER_SIZE]); // placeholder
-            startHeader = writeBody(source, fos);
+            startHeader = writeBody(sources, fos);
         }
         try (RandomAccessFile raf = new RandomAccessFile(target, "rw")) {
             raf.write(startHeader);
@@ -169,14 +180,22 @@ public class SevenZCompressor implements ArchiveCompressor {
      * Writes packed streams + headers (everything after the start header) and
      * returns the 32-byte start header.
      */
-    private byte[] writeBody(final File source, final OutputStream out) throws IOException {
+    private byte[] writeBody(final List<File> sources, final OutputStream out) throws IOException {
         final List<Entry> entries = new ArrayList<Entry>();
         // Paths inside the archive are relative to the PARENT of the source, so that
         // compressing a directory "_Files" yields "_Files", "_Files/a.txt", ... and not
         // "_Files" next to a flat "a.txt".
-        final File abs = source.getAbsoluteFile();
-        final File base = abs.getParentFile() != null ? abs.getParentFile() : abs;
-        collectEntries(abs, base, entries);
+        final List<Entry> files = new ArrayList<Entry>();
+        final List<Entry> dirs  = new ArrayList<Entry>();
+        for (final File source : sources) {
+            final File abs = source.getAbsoluteFile();
+            final File base = abs.getParentFile() != null ? abs.getParentFile() : abs;
+            collectRecursive(abs, base, files, dirs);
+        }
+        // files first, directories second (required by the 7z spec: empty streams come
+        // after non-empty ones so the kEmptyStream bitset aligns correctly)
+        entries.addAll(files);
+        entries.addAll(dirs);
 
         final List<Entry> nonEmpty = new ArrayList<Entry>();
         for (final Entry e : entries) { if (!e.isDirectory) nonEmpty.add(e); }
@@ -247,16 +266,6 @@ public class SevenZCompressor implements ArchiveCompressor {
     // =========================================================================
     // File collection
     // =========================================================================
-
-    private static void collectEntries(final File source, final File root, final List<Entry> result) {
-        // Collect files first, directories second (required by 7z spec: empty streams
-        // come after non-empty ones so the kEmptyStream bitset aligns correctly).
-        final List<Entry> files = new java.util.ArrayList<Entry>();
-        final List<Entry> dirs  = new java.util.ArrayList<Entry>();
-        collectRecursive(source, root, files, dirs);
-        result.addAll(files);
-        result.addAll(dirs);
-    }
 
     private static void collectRecursive(final File file, final File root, final List<Entry> files, final List<Entry> dirs) {
         final String path = relativePath(root, file);

@@ -77,7 +77,10 @@ single-file formats), extracted by Arcana, and the files are compared
 (SHA-256 and size). A difference or an error shows as `DIFF compress/<ext>`.
 Zstandard options are then checked on a 4.6 MB file (three copies of the
 1.5 MB one): fast level -5, two threads (`-T2`, several jobs), long
-distance matching (`-long22`), alone and together.
+distance matching (`-long22`), alone and together. Last, every format that
+accepts several sources (ZIP, 7z, TAR and its compressed forms, LHA, CAB)
+compresses the folder `docs/` and the 1.5 MB file together
+(`compress/several-<ext>`): both must come back under their own names.
 The filter applies: `build.bat test compress` runs only this step (and the
 samples whose path contains "compress").
 

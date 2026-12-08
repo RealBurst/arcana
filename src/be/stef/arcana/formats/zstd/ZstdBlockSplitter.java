@@ -31,7 +31,7 @@ package be.stef.arcana.formats.zstd;
  * kept.
  *
  * @author Stef
- * @since 1.2.2
+ * @since 1.3.0
  */
 final class ZstdBlockSplitter {
 

@@ -31,7 +31,7 @@ import java.io.OutputStream;
  * of the block is cut, the rest is left for the next block.
  *
  * @author Stef
- * @since 1.2.2
+ * @since 1.3.0
  */
 final class ZstdBlockWriter {
 

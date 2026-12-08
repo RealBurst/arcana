@@ -68,17 +68,58 @@ public final class LhaCompressor implements ArchiveCompressor {
         final List<File> files = new ArrayList<File>();
         final List<File> dirs  = new ArrayList<File>();
         collectAll(abs, files, dirs);
+        final List<String> fileNames = new ArrayList<String>();
+        final List<String> dirNames  = new ArrayList<String>();
+        for (final File f : files) fileNames.add(relativePath(base, f));
+        for (final File d : dirs) dirNames.add(relativePath(base, d));
+        write(files, fileNames, dirs, dirNames, out);
+    }
+
+    @Override
+    public boolean supportsSeveralSources() {
+        return true;
+    }
+
+    /** Several sources: each one under its own name (a directory with its name, then its content). */
+    @Override
+    public void compress(final List<File> sources, final File target) throws IOException {
+        if (sources.size() == 1) {
+            compress(sources.get(0), target);
+            return;
+        }
+        final List<File> files = new ArrayList<File>();
+        final List<File> dirs  = new ArrayList<File>();
+        final List<String> fileNames = new ArrayList<String>();
+        final List<String> dirNames  = new ArrayList<String>();
+        for (final File s : sources) {
+            final File abs = s.getAbsoluteFile();
+            final File base = abs.getParentFile() != null ? abs.getParentFile() : abs;
+            final int f0 = files.size();
+            final int d0 = dirs.size();
+            if (abs.isDirectory()) dirs.add(abs);
+            collectAll(abs, files, dirs);
+            for (int i = f0; i < files.size(); i++) fileNames.add(relativePath(base, files.get(i)));
+            for (int i = d0; i < dirs.size(); i++) dirNames.add(relativePath(base, dirs.get(i)));
+        }
+        try (final FileOutputStream fos = new FileOutputStream(target)) {
+            write(files, fileNames, dirs, dirNames, fos);
+        }
+    }
+
+    private void write(final List<File> files, final List<String> fileNames, final List<File> dirs, final List<String> dirNames, final OutputStream out) throws IOException {
 
         try (final LhaWriter lha = new LhaWriter(new BufferedOutputStream(out, 65536), dictBits)) {
             // Write file entries first
-            for (final File file : files) {
-                final String entryName = relativePath(base, file);
+            for (int i = 0; i < files.size(); i++) {
+                final File file = files.get(i);
+                final String entryName = fileNames.get(i);
                 final byte[] data = readFile(file);
                 lha.writeEntry(entryName, data, file.lastModified());
             }
             // Then directory entries
-            for (final File dir : dirs) {
-                String entryName = relativePath(base, dir);
+            for (int i = 0; i < dirs.size(); i++) {
+                final File dir = dirs.get(i);
+                String entryName = dirNames.get(i);
                 if (!entryName.endsWith("/")) entryName += "/";
                 lha.writeDirectory(entryName, dir.lastModified());
             }

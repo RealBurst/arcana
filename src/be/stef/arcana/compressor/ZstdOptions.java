@@ -23,7 +23,7 @@ import be.stef.arcana.formats.zstd.ZstdOutputStream;
  * and --long). See {@link ZstdOutputStream}.
  *
  * @author Stef
- * @since 1.2.2
+ * @since 1.3.0
  */
 public interface ZstdOptions {
 

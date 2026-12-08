@@ -36,7 +36,7 @@ package be.stef.arcana.formats.zstd;
  * again with the same offset at the start of the next call.
  *
  * @author Stef
- * @since 1.2.2
+ * @since 1.3.0
  */
 final class ZstdLongMatcher {
 

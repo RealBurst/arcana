@@ -17,7 +17,7 @@
 <body>
 
 <header class="topbar">
-  <a class="wordmark" href="#top" aria-label="Arcana, back to top"><b>Arcana</b><span>v<span data-version>1.2.1</span></span></a>
+  <a class="wordmark" href="#top" aria-label="Arcana, back to top"><b>Arcana</b><span>v<span data-version>1.3.0</span></span></a>
   <nav aria-label="Main sections">
     <a href="#formats">Formats</a>
     <a href="#command-line">Command line</a>
@@ -46,15 +46,15 @@
     <div class="cta">
       <a class="btn btn-primary js-download" data-file="Arcana-v{v}.jar" href="https://github.com/RealBurst/arcana/releases/latest">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2.75 14A1.75 1.75 0 0 1 1 12.25v-2.5a.75.75 0 0 1 1.5 0v2.5c0 .138.112.25.25.25h10.5a.25.25 0 0 0 .25-.25v-2.5a.75.75 0 0 1 1.5 0v2.5A1.75 1.75 0 0 1 13.25 14ZM7.25 7.689V2a.75.75 0 0 1 1.5 0v5.689l1.97-1.969a.749.749 0 1 1 1.06 1.06l-3.25 3.25a.749.749 0 0 1-1.06 0L4.22 6.78a.749.749 0 1 1 1.06-1.06l1.97 1.969Z"/></svg>
-        Download <span data-jar>Arcana-v1.2.1.jar</span>
+        Download <span data-jar>Arcana-v1.3.0.jar</span>
       </a>
       <a class="btn" href="https://github.com/RealBurst/arcana" target="_blank" rel="noopener">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.75.75 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg>
         Star on GitHub<span class="count" data-stars></span>
       </a>
-      <span class="meta">Version <span data-version>1.2.1</span>, requires Java 8 or later. Other files and checksums: <a href="#download">Download</a>.</span>
+      <span class="meta">Version <span data-version>1.3.0</span>, requires Java 8 or later. Other files and checksums: <a href="#download">Download</a>.</span>
     </div>
-    <pre class="term quick"><span class="p">$ </span><span class="cmd">java -jar <span data-jar>Arcana-v1.2.1.jar</span> x holidays.rar -o photos</span>
+    <pre class="term quick"><span class="p">$ </span><span class="cmd">java -jar <span data-jar>Arcana-v1.3.0.jar</span> x holidays.rar -o photos</span>
 Extracting holidays.rar -> /home/anna/photos
 Done.</pre>
   </div>
@@ -93,6 +93,7 @@ Done.</pre>
           <li><a href="#cli-recover">Damaged archives</a></li>
           <li><a href="#cli-split">Glued files</a></li>
           <li><a href="#cli-exit">Exit codes</a></li>
+          <li><a href="#cli-windows">Windows menu</a></li>
         </ol>
       </li>
       <li><a href="#java-api">Java API</a>
@@ -130,7 +131,7 @@ Done.</pre>
         <dt>Extract</dt>
         <dd>every supported format, encrypted or not, from a file or from a stream.</dd>
         <dt>Compress</dt>
-        <dd>to ZIP, 7z, TAR (plain, GZIP, BZIP2, XZ, LZ4), GZIP, BZIP2, XZ, LHA and CAB, with AES-256 encryption for ZIP and 7z.</dd>
+        <dd>to ZIP, 7z, TAR (plain, GZIP, BZIP2, XZ, LZ4, Zstandard), GZIP, BZIP2, XZ, Zstandard, LHA and CAB: a file, a folder or several of them in one archive, with AES-256 encryption for ZIP and 7z. Zstandard covers every level of the zstd tool, with several threads and long distance matching.</dd>
         <dt>Identify</dt>
         <dd>any file: archive, executable, image, document, database, font, media, with its version and details.</dd>
         <dt>Recover</dt>
@@ -139,6 +140,8 @@ Done.</pre>
         <dd>files made of several files glued together, such as installers and self-extracting archives.</dd>
         <dt>Extend</dt>
         <dd>with plugins that add formats without changing Arcana.</dd>
+        <dt>Windows menu</dt>
+        <dd>extract, compress, list and identify from the right-click menu of Windows Explorer, in English, French, Dutch, German or Spanish (<a href="#cli-windows">see below</a>).</dd>
       </dl>
     </section>
 
@@ -158,7 +161,7 @@ Done.</pre>
             <tr><th scope="row">TAR + BZIP2</th><td class="yes">yes</td><td class="yes">yes</td><td><span class="hex">42 5A 68</span></td><td>.tar.bz2, .tbz2, .tbz</td></tr>
             <tr><th scope="row">TAR + XZ</th><td class="yes">yes</td><td class="yes">yes</td><td><span class="hex">FD 37 7A 58 5A 00</span></td><td>.tar.xz, .txz; levels 0 to 9</td></tr>
             <tr><th scope="row">TAR + LZ4</th><td class="yes">yes</td><td class="yes">yes</td><td><span class="hex">04 22 4D 18</span></td><td>.tar.lz4</td></tr>
-            <tr><th scope="row">TAR + Zstandard</th><td class="yes">yes</td><td class="yes">yes</td><td><span class="hex">FD 2F B5 28</span></td><td>.tar.zst, .tzst; levels 1 to 12</td></tr>
+            <tr><th scope="row">TAR + Zstandard</th><td class="yes">yes</td><td class="yes">yes</td><td><span class="hex">FD 2F B5 28</span></td><td>.tar.zst, .tzst; levels 1 to 22 and fast levels -1 to -131072, several threads, long distance matching</td></tr>
             <tr><th scope="row">TAR + Brotli</th><td class="yes">yes</td><td class="no">no</td><td>none</td><td>.tar.br, .tbr</td></tr>
             <tr><th scope="row">TAR + lzip</th><td class="yes">yes</td><td class="no">no</td><td><span class="hex">"LZIP" 01</span></td><td>.tar.lz, .tlz</td></tr>
             <tr><th scope="row">TAR + lzop</th><td class="yes">yes</td><td class="no">no</td><td><span class="hex">89 4C 5A 4F 00 0D 0A 1A 0A</span></td><td>.tar.lzo, .tzo</td></tr>
@@ -167,7 +170,7 @@ Done.</pre>
             <tr><th scope="row">XZ</th><td class="yes">yes</td><td class="yes">yes</td><td><span class="hex">FD 37 7A 58 5A 00</span></td><td>Single file, LZMA2, levels 0 to 9.</td></tr>
             <tr><th scope="row">LZMA</th><td class="yes">yes</td><td class="no">no</td><td>none</td><td>Raw .lzma stream, recognized by its extension.</td></tr>
             <tr><th scope="row">LZ4</th><td class="yes">yes</td><td class="no">no</td><td><span class="hex">04 22 4D 18</span></td><td>Frame format.</td></tr>
-            <tr><th scope="row">Zstandard</th><td class="yes">yes</td><td class="yes">yes</td><td><span class="hex">FD 2F B5 28</span></td><td>.zst, .zstd; levels 1 to 12, as small as the zstd tool at the same level</td></tr>
+            <tr><th scope="row">Zstandard</th><td class="yes">yes</td><td class="yes">yes</td><td><span class="hex">FD 2F B5 28</span></td><td>.zst, .zstd; levels 1 to 22 and fast levels -1 to -131072, several threads, long distance matching (up to 128 MiB); within 0.5% of the zstd tool at the same level</td></tr>
             <tr><th scope="row">Snappy</th><td class="yes">yes</td><td class="no">no</td><td><span class="hex">FF 06 00 00 73 4E 61 50 70 59</span></td><td>Framing format.</td></tr>
             <tr><th scope="row">Brotli</th><td class="yes">yes</td><td class="no">no</td><td>none</td><td>.br, recognized by its extension.</td></tr>
             <tr><th scope="row">lzip</th><td class="yes">yes</td><td class="no">no</td><td><span class="hex">"LZIP" 01</span></td><td>.lz; LZMA members, CRC32 and sizes checked.</td></tr>
@@ -246,7 +249,7 @@ Description: PE32 EXE x86
     <section id="download" class="wide">
       <h2>Download</h2>
       <div class="release">
-        <span class="ver">Arcana <span data-version>1.2.1</span></span>
+        <span class="ver">Arcana <span data-version>1.3.0</span></span>
         <span class="date" data-release-date></span>
         <a href="https://github.com/RealBurst/arcana/releases" target="_blank" rel="noopener">All releases</a>
       </div>
@@ -254,7 +257,7 @@ Description: PE32 EXE x86
         <table>
           <thead><tr><th scope="col">File</th><th scope="col">Content</th><th scope="col">Size</th></tr></thead>
           <tbody id="release-assets">
-            <tr><td><a class="js-download" data-file="Arcana-v{v}.jar" href="https://github.com/RealBurst/arcana/releases/latest"><span data-jar>Arcana-v1.2.1.jar</span></a></td><td>Command-line tool and Java library</td><td></td></tr>
+            <tr><td><a class="js-download" data-file="Arcana-v{v}.jar" href="https://github.com/RealBurst/arcana/releases/latest"><span data-jar>Arcana-v1.3.0.jar</span></a></td><td>Command-line tool and Java library</td><td></td></tr>
             <tr id="sums-row"><td><a href="https://github.com/RealBurst/arcana/releases/latest">SHA256SUMS.txt</a></td><td>SHA-256 checksums of the JAR files</td><td></td></tr>
           </tbody>
         </table>
@@ -262,16 +265,21 @@ Description: PE32 EXE x86
       <p>Arcana needs a Java runtime, version 8 or later. Nothing else: no installer, no native library. Every release is built and tested automatically with Java 8 and Java 21.</p>
       <h3>Check the download</h3>
       <p>Compare the SHA-256 of the file with the line given for it in <code>SHA256SUMS.txt</code>:</p>
-<pre class="term"><span class="p">C:\&gt; </span><span class="cmd">certutil -hashfile <span data-jar>Arcana-v1.2.1.jar</span> SHA256</span>
+<pre class="term"><span class="p">C:\&gt; </span><span class="cmd">certutil -hashfile <span data-jar>Arcana-v1.3.0.jar</span> SHA256</span>
 <span class="p">$ </span><span class="cmd">sha256sum -c SHA256SUMS.txt --ignore-missing</span></pre>
       <h3>As a dependency</h3>
-      <p>Add the JAR to the class path of your application. Publication on Maven Central under <code>io.github.realburst:arcana</code> is planned.</p>
+      <p>Add the JAR to the class path of your application, or get it from Maven Central (<code>io.github.realburst:arcana</code>):</p>
+<pre class="code">&lt;dependency&gt;
+  &lt;groupId&gt;io.github.realburst&lt;/groupId&gt;
+  &lt;artifactId&gt;arcana&lt;/artifactId&gt;
+  &lt;version&gt;<span data-version>1.3.0</span>&lt;/version&gt;
+&lt;/dependency&gt;</pre>
     </section>
 
     <section id="command-line">
       <h2>Command line</h2>
-<pre class="code">java -jar <span data-jar>Arcana-v1.2.1.jar</span> &lt;command&gt; [options]</pre>
-      <p>In the examples below, <code>arcana</code> stands for <code>java -jar <span data-jar>Arcana-v1.2.1.jar</span></code>. On Windows, a one-line <code>arcana.bat</code> next to the JAR gives you the short form: <code>@java -jar "%~dp0<span data-jar>Arcana-v1.2.1.jar</span>" %*</code>.</p>
+<pre class="code">java -jar <span data-jar>Arcana-v1.3.0.jar</span> &lt;command&gt; [options]</pre>
+      <p>In the examples below, <code>arcana</code> stands for <code>java -jar <span data-jar>Arcana-v1.3.0.jar</span></code>. On Windows, a one-line <code>arcana.bat</code> next to the JAR gives you the short form: <code>@java -jar "%~dp0<span data-jar>Arcana-v1.3.0.jar</span>" %*</code>.</p>
       <p>Run it without arguments for the syntax of each command, and with <code>help</code> (or <code>-h</code>, <code>--help</code>) for the descriptions, options and examples. <code>version</code> (or <code>-v</code>, <code>--version</code>) prints the version.</p>
 
       <dl class="ref">
@@ -279,7 +287,7 @@ Description: PE32 EXE x86
         <dd>Extracts the archive into <var>dest</var>, or into the current directory.</dd>
         <dt>arcana l &lt;archive&gt; [-p password] [-f format]</dt>
         <dd>Lists the contents: size, date and name of every entry.</dd>
-        <dt>arcana c &lt;source&gt; &lt;archive&gt; [-t format] [-l 0-9] [-p password]</dt>
+        <dt>arcana c &lt;source&gt; &lt;archive&gt; [-t format] [-l level] [-p password] [-T n] [--long]</dt>
         <dd>Compresses a file or a directory. The format comes from the archive name, using the longest known extension (<code>backup.tar.gz</code> gives <code>tar.gz</code>); <code>-t</code> sets it explicitly.</dd>
         <dt>arcana r &lt;archive&gt; [-o dest] [-p password] [-f format]</dt>
         <dd>Recovers a damaged archive: extracts everything that can still be read and writes a report.</dd>
@@ -319,7 +327,9 @@ Done.</pre>
             <tr><td><code>-p &lt;password&gt;</code></td><td>x, l, r, c</td><td>Password to decrypt; with <code>c</code>, encrypts the new ZIP or 7z archive with AES-256.</td></tr>
             <tr><td><code>-f &lt;format&gt;</code></td><td>x, l, r</td><td>Forces the input format instead of detecting it: a format name or extension (<code>zip</code>, <code>tar.gz</code>...), or a plugin id.</td></tr>
             <tr><td><code>-t &lt;format&gt;</code></td><td>c</td><td>Forces the output format instead of taking it from the archive name.</td></tr>
-            <tr><td><code>-l &lt;level&gt;</code></td><td>c</td><td>0 (fastest) to 9 (smallest) for 7z, xz and tar.xz, default 6; 1 to 12 for zst and tar.zst, default 3; 5, 6 or 7 for lzh (-lh5-, -lh6-, -lh7-).</td></tr>
+            <tr><td><code>-l &lt;level&gt;</code></td><td>c</td><td>0 (fastest) to 9 (smallest) for 7z, xz and tar.xz, default 6; 1 to 22 for zst and tar.zst, default 3, and -1 to -131072 for faster, larger files; 5, 6 or 7 for lzh (-lh5-, -lh6-, -lh7-).</td></tr>
+            <tr><td><code>-T &lt;n&gt;</code></td><td>c</td><td>Threads for zst and tar.zst: 0 = one per processor, default 1. The file does not depend on the number of threads.</td></tr>
+            <tr><td><code>--long[=n]</code></td><td>c</td><td>Long distance matching for zst and tar.zst: repeats up to 2<sup>n</sup> bytes back (10 to 27, default 27 = 128 MiB). The decoder needs that much memory.</td></tr>
             <tr><td><code>-n</code></td><td>s</td><td>Lists the pieces without writing anything.</td></tr>
           </tbody>
         </table>
@@ -377,6 +387,20 @@ Report written to /home/anna/rescue/_ARCANA_RECOVERY_REPORT.txt</pre>
           </tbody>
         </table>
       </div>
+
+      <h3 id="cli-windows">Windows Explorer menu</h3>
+      <p>The <a href="https://github.com/RealBurst/arcana/tree/main/windows"><code>windows/</code></a> folder of the project adds an <b>Arcana</b> menu to the right-click menu of Windows Explorer, for the current user, without administrator rights:</p>
+      <dl class="ref plain">
+        <dt>Extract here</dt>
+        <dd>extracts next to the archive. When the archive holds several items at its root, Arcana asks whether to extract them here anyway or into a folder named after the archive.</dd>
+        <dt>Extract to a folder named after the archive</dt>
+        <dd>when the folder already exists, Arcana asks whether to merge into it or to create "name (2)"; an existing file is replaced or kept on request.</dd>
+        <dt>Add to archive...</dt>
+        <dd>on files and folders: one window for the whole selection, with the archive name, the format and its options (level, password, threads, long distance matching), the default values marked.</dd>
+        <dt>List content, Information</dt>
+        <dd>the entries of an archive in a table that can be sorted, and what Arcana identifies in a file.</dd>
+      </dl>
+      <p>Put <code>install-context-menu.cmd</code> and <code>uninstall-context-menu.cmd</code> next to <code><span data-jar>Arcana-v1.3.0.jar</span></code> (keep a single Arcana jar in that folder), then run <code>install-context-menu.cmd</code>. A new version only replaces the jar; run the script again if the folder moves. <code>javaw.exe</code> (Java 8 or later) must be on the <code>PATH</code>. The texts follow the Windows display language: English, French, Dutch, German or Spanish. On Windows 11, the menu is under <b>Show more options</b> (Shift+F10).</p>
     </section>
 
     <section id="java-api">
@@ -473,7 +497,9 @@ File out = <span class="k">new</span> File(<span class="s">"out"</span>);
 
       <h3 id="api-compress">Compression</h3>
 <pre class="code"><span class="k">import</span> be.stef.arcana.compressor.ZipCompressor;
+<span class="k">import</span> be.stef.arcana.compressor.TarZstdCompressor;
 <span class="k">import</span> be.stef.arcana.plugin.FormatRegistry;
+<span class="k">import</span> java.util.Arrays;
 
 <span class="k">byte</span>[] password = <span class="s">"secret"</span>.getBytes(<span class="s">"UTF-8"</span>);
 
@@ -483,7 +509,13 @@ File out = <span class="k">new</span> File(<span class="s">"out"</span>);
 
 <span class="cm">// Any format: level 0-9 (-1 = default), password or null</span>
 FormatRegistry.builtin(ArcanaFormat.SEVEN_Z).createCompressor(9, password).compress(<span class="k">new</span> File(<span class="s">"mydir"</span>), <span class="k">new</span> File(<span class="s">"vault.7z"</span>));
-FormatRegistry.builtin(ArcanaFormat.TAR_XZ).createCompressor(-1, <span class="k">null</span>).compress(<span class="k">new</span> File(<span class="s">"mydir"</span>), <span class="k">new</span> File(<span class="s">"backup.tar.xz"</span>));</pre>
+FormatRegistry.builtin(ArcanaFormat.TAR_XZ).createCompressor(-1, <span class="k">null</span>).compress(<span class="k">new</span> File(<span class="s">"mydir"</span>), <span class="k">new</span> File(<span class="s">"backup.tar.xz"</span>));
+
+<span class="cm">// Several files and folders in one archive, each one under its own name</span>
+<span class="k">new</span> ZipCompressor().compress(Arrays.asList(<span class="k">new</span> File(<span class="s">"report.pdf"</span>), <span class="k">new</span> File(<span class="s">"photos"</span>)), <span class="k">new</span> File(<span class="s">"send.zip"</span>));
+
+<span class="cm">// Zstandard: level 1 to 22 or -1 to -131072 (fast), threads (0 = one per processor), long distance matching (2^27 = 128 MiB)</span>
+<span class="k">new</span> TarZstdCompressor(19).setThreads(0).setLongWindowLog(27).compress(<span class="k">new</span> File(<span class="s">"mydir"</span>), <span class="k">new</span> File(<span class="s">"backup.tar.zst"</span>));</pre>
       <p><code>createCompressor</code> returns <code>null</code> for a format Arcana can only extract. ZipCrypto is weak encryption: use it only when the archive must open in very old tools.</p>
 
       <h3 id="api-identify">Identification and splitting</h3>
@@ -558,7 +590,7 @@ Arcana.withPassword(password).limits(ExtractionLimits.none()).extract(archive, o
         <li><code>.arcana/plugins/</code> in your home directory;</li>
         <li><code>plugins/</code> in the current directory.</li>
       </ul>
-      <p>The system property <code>arcana.plugins.dir</code> replaces these directories with your own list, separated by the path separator: <code>java -Darcana.plugins.dir=D:\tools\arcana-plugins -jar <span data-jar>Arcana-v1.2.1.jar</span> ...</code></p>
+      <p>The system property <code>arcana.plugins.dir</code> replaces these directories with your own list, separated by the path separator: <code>java -Darcana.plugins.dir=D:\tools\arcana-plugins -jar <span data-jar>Arcana-v1.3.0.jar</span> ...</code></p>
 <pre class="term"><span class="p">$ </span><span class="cmd">arcana plugins</span>
 Plugin directories:
   /home/anna/tools/plugins

@@ -50,10 +50,19 @@ public class TarGzCompressor implements ArchiveCompressor {
 
     @Override
     public void compress(File source, File target) throws IOException {
-        final File abs = source.getAbsoluteFile(); // getParentFile() returns null on bare relative paths
+        compress(java.util.Collections.singletonList(source), target);
+    }
+
+    @Override
+    public boolean supportsSeveralSources() {
+        return true;
+    }
+
+    @Override
+    public void compress(final java.util.List<File> sources, final File target) throws IOException {
         try (OutputStream gzos = ParallelGzipOutputStream.create(new BufferedOutputStream(new FileOutputStream(target), BUFFER_SIZE))) { // multithreaded when possible
             TarOutputStream tos = new TarOutputStream(gzos);
-            tar.addToTar(abs, abs.isDirectory() ? abs : abs.getParentFile(), tos);
+            tar.addSources(sources, tos);
             tos.finish(); // write TAR end-of-archive into the GZIP stream
             ParallelGzipOutputStream.finish(gzos); // flush and finish the GZIP frame (stream is closed by try-with-resources)
         }

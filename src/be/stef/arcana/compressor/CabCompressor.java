@@ -44,10 +44,42 @@ public final class CabCompressor implements ArchiveCompressor {
 
         List<File> files = new ArrayList<File>();
         collectFiles(abs, files);
+        List<String> names = new ArrayList<String>();
+        for (File f : files) names.add(relativePath(base, f));
+        write(files, names, out);
+    }
 
+    @Override
+    public boolean supportsSeveralSources() {
+        return true;
+    }
+
+    /** Several sources: each one under its own name (the files of a directory under its name). */
+    @Override
+    public void compress(final List<File> sources, final File target) throws IOException {
+        if (sources.size() == 1) {
+            compress(sources.get(0), target);
+            return;
+        }
+        final List<File> files = new ArrayList<File>();
+        final List<String> names = new ArrayList<String>();
+        for (final File s : sources) {
+            final File abs = s.getAbsoluteFile();
+            final File base = abs.getParentFile() != null ? abs.getParentFile() : abs;
+            final int from = files.size();
+            collectFiles(abs, files);
+            for (int i = from; i < files.size(); i++) names.add(relativePath(base, files.get(i)));
+        }
+        try (FileOutputStream fos = new FileOutputStream(target)) {
+            write(files, names, fos);
+        }
+    }
+
+    private void write(final List<File> files, final List<String> names, final OutputStream out) throws IOException {
         try (CabWriter cab = new CabWriter(out)) {
-            for (File file : files) {
-                String name = relativePath(base, file).replace('/', '\\');
+            for (int i = 0; i < files.size(); i++) {
+                final File file = files.get(i);
+                String name = names.get(i).replace('/', '\\');
                 byte[] data = readFile(file);
                 cab.addFile(name, data, file.lastModified());
             }

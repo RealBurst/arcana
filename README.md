@@ -17,12 +17,13 @@ No native libraries. No JNI. No external dependencies. Runs on Java 8 or later.
 
 - **Extract** every supported format, including encrypted archives: ZIP (ZipCrypto and WinZip AES), 7z (AES-256, encrypted headers included), RAR 4 (AES-128) and RAR 5 (AES-256), with encrypted headers and multi-volume RAR archives, ARJ (garbled).
 - **Open archive-based files**: Office documents, OpenDocument files, EPUB books, Java and Android packages, Dia diagrams... (see [below](#archive-based-files)).
-- **Compress** to ZIP, 7z, TAR, TAR+GZIP, TAR+BZIP2, TAR+XZ, TAR+LZ4, GZIP, BZIP2, XZ, LHA and CAB.
+- **Compress** to ZIP, 7z, TAR, TAR+GZIP, TAR+BZIP2, TAR+XZ, TAR+LZ4, TAR+Zstandard, GZIP, BZIP2, XZ, Zstandard, LHA and CAB: a file, a folder or several of them in one archive. Zstandard covers every level of the zstd tool (1 to 22 and the fast levels), with several threads and long distance matching.
 - **Encrypt** ZIP archives (WinZip AES-256, or ZipCrypto from the library) and 7z archives (AES-256).
 - **Identify** any file: archive format, executable (PE / ELF / Mach-O), .NET single-file bundle, image with its dimensions, PDF, SQLite database, OLE2 document, font, media container...
 - **Recover** damaged archives: forced extraction that keeps everything readable, with a report on the state of each file.
 - **Split** files made of several files glued together: self-extracting archives, installers, firmware images...
 - **Extend** with plugins: add a format without changing Arcana (see [PLUGIN-API.md](PLUGIN-API.md)).
+- **Windows Explorer menu**: extract, compress, list and identify from the right-click menu, in English, French, Dutch, German or Spanish (see [below](#windows-explorer-context-menu)).
 - **Safe extraction**: entry names are sanitized (no absolute paths, no `..`, no characters forbidden on Windows), and extraction stops on decompression bombs or when the disk is nearly full.
 
 ---
@@ -41,7 +42,7 @@ Each format has a technical page (detection, file layout, methods, limits, sourc
 | TAR+BZIP2 (.tar.bz2, .tbz2) | yes | yes | - |
 | TAR+XZ (.tar.xz, .txz) | yes | yes | - |
 | TAR+LZ4 (.tar.lz4) | yes | yes | - |
-| TAR+Zstandard (.tar.zst) | yes | yes (levels 1-12) | - |
+| TAR+Zstandard (.tar.zst) | yes | yes (levels 1-22 and fast levels, threads, long distance) | - |
 | TAR+Brotli (.tar.br) | yes | - | - |
 | TAR+lzip (.tar.lz, .tlz) | yes | - | - |
 | TAR+lzop (.tar.lzo, .tzo) | yes | - | - |
@@ -50,7 +51,7 @@ Each format has a technical page (detection, file layout, methods, limits, sourc
 | XZ | yes | yes | - |
 | LZMA (raw stream) | yes | - | - |
 | LZ4 | yes | - | - |
-| Zstandard | yes | yes (levels 1-12) | - |
+| Zstandard | yes | yes (levels 1-22 and fast levels, threads, long distance) | - |
 | Snappy | yes | - | - |
 | Brotli | yes | - | - |
 | lzip (.lz) | yes | - | - |
@@ -108,12 +109,12 @@ Or get it from Maven Central (`io.github.realburst:arcana`):
 <dependency>
   <groupId>io.github.realburst</groupId>
   <artifactId>arcana</artifactId>
-  <version>1.2.1</version>
+  <version>1.3.0</version>
 </dependency>
 ```
 
 ```
-implementation 'io.github.realburst:arcana:1.2.1'
+implementation 'io.github.realburst:arcana:1.3.0'
 ```
 
 ---
@@ -121,7 +122,7 @@ implementation 'io.github.realburst:arcana:1.2.1'
 ## Command-line usage
 
 ```
-java -jar Arcana-v1.2.1.jar <command> [options]
+java -jar Arcana-v1.3.0.jar <command> [options]
 ```
 
 Run it without arguments to see the syntax of every command, and with `help` for the full description, the options and some examples.
@@ -135,7 +136,7 @@ arcana x <archive> [-o dest] [-p password]  [-f format]
 arcana l <archive>           [-p password]  [-f format]
     List the contents of an archive.
 
-arcana c <source>  <archive> [-t format]    [-l 0-9]    [-p password]
+arcana c <source>  <archive> [-t format]    [-l level]  [-p password]  [-T n] [--long]
     Compress a file or directory. The format is inferred from the archive
     extension (backup.tar.gz gives tar.gz); -t forces it.
 
@@ -170,8 +171,10 @@ The destination can be given with `-o dest` or as the second argument: `arcana x
 -f <format>    Force the input format (format name, extension or plugin id).
 -t <format>    Force the output format of c.
 -l <level>     Compression level: 0-9 for 7z, xz and tar.xz (default 6);
-               1-12 for zst and tar.zst (default 3);
+               1-22 for zst and tar.zst (default 3; -1 to -131072: faster and larger);
                5, 6 or 7 for lzh (-lh5- by default).
+-T <n>         zst and tar.zst: compression threads (0: one per processor; default 1).
+--long[=n]     zst and tar.zst: long distance matching, window 2^n (10 to 27, default 27 = 128 MiB).
 -n             With s: list the pieces without writing anything.
 ```
 
@@ -183,6 +186,7 @@ arcana x secure.zip -o ./out -p secret
 arcana l disc.iso
 arcana c ./mydir backup.tar.xz
 arcana c ./mydir vault.7z -l 9 -p secret
+arcana c ./bigdir backup.tar.zst -l 19 -T 0 --long
 arcana r damaged.zip -o ./rescue
 arcana s setup.exe -n
 arcana i mystery.bin
@@ -199,14 +203,20 @@ Nothing is printed when every plugin loaded correctly. `arcana plugins` gives th
 
 ### Windows Explorer context menu
 
-The `windows/` folder adds three entries to the right-click menu of every file in Windows Explorer:
-**Arcana Unpack ...** (extracts into `<name>_extracted` next to the file), **Arcana List ...** and **Arcana Info ...**.
+The `windows/` folder adds an **Arcana** menu to the right-click menu of Windows Explorer:
+on files, **Extract here**, **Extract to a folder named after the archive**, **Add to archive...**, **List content** and **Information**;
+on folders, **Add to archive...** (several selected items go into one archive). The texts follow the Windows display language
+(English, French, Dutch, German, Spanish; another language is one class to add, see `be.stef.arcana.explorer.Texts`).
 
-1. Put `arcana-explorer.cmd`, `install-context-menu.cmd` and `uninstall-context-menu.cmd` in the folder of `Arcana-vX.Y.Z.jar` (plugins in its `plugins` subfolder).
-2. Run `install-context-menu.cmd` (current user only, no administrator rights; run it again if the folder moves).
-3. `uninstall-context-menu.cmd` removes the entries.
+- **Extract here**: when the archive holds several items at its root, Arcana asks whether to extract them here anyway or into a folder named after the archive.
+- **Extract to a folder named after the archive**: when the folder exists, Arcana asks whether to merge into it or to create "name (2)"; an existing file is replaced or kept on request (replace, skip, replace all, skip all).
+- **Add to archive...**: the archive name, the format and its options (level, password, threads, long distance matching), default values marked; the last choices are remembered (not the password).
 
-Java must be on the `PATH` (or `JAVA_HOME` set). On Windows 11 the entries are under **Show more options** (Shift+F10).
+1. Put `install-context-menu.cmd` and `uninstall-context-menu.cmd` in the folder of `Arcana-vX.Y.Z.jar` (plugins in its `plugins` subfolder; keep a single Arcana jar there).
+2. Run `install-context-menu.cmd` (current user only, no administrator rights). It also removes the entries of Arcana 1.2. Run it again if the folder moves; a new version only replaces the jar.
+3. `uninstall-context-menu.cmd` removes the menu.
+
+`javaw.exe` (Java 8 or later) must be on the `PATH`. On Windows 11 the menu is under **Show more options** (Shift+F10).
 
 ---
 
@@ -322,8 +332,10 @@ try (InputStream in = new FileInputStream("data.bz2")) {
 
 ```java
 import be.stef.arcana.compressor.ZipCompressor;
+import be.stef.arcana.compressor.TarZstdCompressor;
 import be.stef.arcana.formats.zstd.ZstdOutputStream;
 import be.stef.arcana.plugin.FormatRegistry;
+import java.util.Arrays;
 
 byte[] password = "secret".getBytes("UTF-8");
 
@@ -336,8 +348,14 @@ FormatRegistry.builtin(ArcanaFormat.SEVEN_Z).createCompressor(9, password).compr
 FormatRegistry.builtin(ArcanaFormat.TAR_XZ).createCompressor(-1, null).compress(new File("mydir"), new File("backup.tar.xz"));
 FormatRegistry.builtin(ArcanaFormat.TAR_ZSTD).createCompressor(1, null).compress(new File("mydir"), new File("backup.tar.zst"));
 
-// Zstandard as a stream (level 1 to 12; finish() keeps the underlying stream open)
-try (ZstdOutputStream zst = new ZstdOutputStream(new FileOutputStream("data.zst"), 9)) {
+// Several files and folders in one archive (ZIP, 7z, TAR and its compressed forms, LHA, CAB), each one under its own name
+new ZipCompressor().compress(Arrays.asList(new File("report.pdf"), new File("photos")), new File("send.zip"));
+
+// Zstandard: level 1 to 22 or -1 to -131072 (fast), threads (0 = one per processor), long distance matching (2^27 = 128 MiB)
+new TarZstdCompressor(19).setThreads(0).setLongWindowLog(27).compress(new File("mydir"), new File("backup.tar.zst"));
+
+// Zstandard as a stream: level, content size (-1 = unknown), threads, long window log (0 = off); finish() keeps the underlying stream open
+try (ZstdOutputStream zst = new ZstdOutputStream(new FileOutputStream("data.zst"), 9, -1, 0, 0)) {
     zst.write(bytes);
 }
 ```

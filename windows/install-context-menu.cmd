@@ -1,28 +1,26 @@
 @echo off
-rem Adds "Arcana Unpack ...", "Arcana List ..." and "Arcana Info ..." to the
-rem context menu of every file in Windows Explorer (current user only, no
-rem administrator rights needed). Run it again after moving the Arcana folder.
-rem On Windows 11 the entries are under "Show more options" (or Shift+F10).
+rem Adds the "Arcana" menu to the right-click menu of Windows Explorer (current
+rem user only, no administrator rights needed):
+rem   on files:   Extract here, Extract to a folder named after the archive,
+rem               Add to archive..., List content, Information
+rem   on folders: Add to archive...
+rem The entries of Arcana 1.2 (Arcana Unpack / List / Info) are removed.
+rem The texts follow the Windows display language (English, French, Dutch,
+rem German, Spanish). Keep this script next to Arcana-vX.Y.Z.jar; run it again
+rem after moving the Arcana folder (not after replacing the jar by a new version).
+rem On Windows 11 the menu is under "Show more options" (or Shift+F10).
 setlocal
-set "LAUNCHER=%~dp0arcana-explorer.cmd"
-if not exist "%LAUNCHER%" (
-    echo "%LAUNCHER%" not found: keep this script next to arcana-explorer.cmd.
+set "DIR=%~dp0"
+if not exist "%DIR%Arcana-v*.jar" (
+    echo No Arcana jar found in "%DIR%": keep this script next to Arcana-vX.Y.Z.jar.
     pause
     exit /b 1
 )
-call :add Arcana1Unpack "Arcana Unpack ..." x || goto failed
-call :add Arcana2List "Arcana List ..." l || goto failed
-call :add Arcana3Info "Arcana Info ..." i || goto failed
-echo Arcana entries added to the Explorer context menu.
-pause
-exit /b 0
-
-:failed
-echo Could not write the registry entries.
-pause
-exit /b 1
-
-:add
-reg add "HKCU\Software\Classes\*\shell\%~1" /v MUIVerb /d "%~2" /f >nul || exit /b 1
-reg add "HKCU\Software\Classes\*\shell\%~1\command" /ve /d "\"%LAUNCHER%\" %~3 \"%%1\"" /f >nul || exit /b 1
-exit /b 0
+where javaw >nul 2>nul
+if errorlevel 1 (
+    echo javaw.exe not found: install Java 8 or later, or add its bin folder to the PATH.
+    pause
+    exit /b 1
+)
+rem The folder is passed without its last backslash (a backslash before a quote escapes it)
+start "" javaw -cp "%DIR%*" be.stef.arcana.explorer.ExplorerMain install "%DIR:~0,-1%"

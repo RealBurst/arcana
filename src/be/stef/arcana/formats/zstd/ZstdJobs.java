@@ -50,7 +50,7 @@ import java.util.concurrent.LinkedBlockingQueue;
  * memory of the Java heap would not be enough.
  *
  * @author Stef
- * @since 1.2.2
+ * @since 1.3.0
  */
 final class ZstdJobs {
 

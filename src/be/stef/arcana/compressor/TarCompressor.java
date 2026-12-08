@@ -55,9 +55,18 @@ public class TarCompressor implements ArchiveCompressor {
 
     @Override
     public void compress(File source, File target) throws IOException {
-        final File abs = source.getAbsoluteFile(); // getParentFile() returns null on bare relative paths
+        compress(java.util.Collections.singletonList(source), target);
+    }
+
+    @Override
+    public boolean supportsSeveralSources() {
+        return true;
+    }
+
+    @Override
+    public void compress(final java.util.List<File> sources, final File target) throws IOException {
         try (TarOutputStream tos = new TarOutputStream(new BufferedOutputStream(new FileOutputStream(target), BUFFER_SIZE))) {
-            addToTar(abs, abs.isDirectory() ? abs : abs.getParentFile(), tos);
+            addSources(sources, tos);
         }
     }
 
@@ -81,6 +90,23 @@ public class TarCompressor implements ArchiveCompressor {
     // =========================================================================
     // Internal helpers
     // =========================================================================
+
+    /**
+     * Adds the sources: a single directory by its content (entries relative to
+     * it), a single file by its name; several sources each under its own name
+     * (relative to its parent).
+     */
+    void addSources(final java.util.List<File> sources, final TarOutputStream tos) throws IOException {
+        if (sources.size() == 1) {
+            final File abs = sources.get(0).getAbsoluteFile(); // getParentFile() returns null on bare relative paths
+            addToTar(abs, abs.isDirectory() ? abs : abs.getParentFile(), tos);
+            return;
+        }
+        for (final File s : sources) {
+            final File abs = s.getAbsoluteFile();
+            addToTar(abs, abs.getParentFile() != null ? abs.getParentFile() : abs, tos);
+        }
+    }
 
     /**
      * Adds a file or directory recursively to the TAR stream.

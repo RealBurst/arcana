@@ -18,6 +18,7 @@ package be.stef.arcana.compressor;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.util.List;
 
 /**
  * Common contract for all JUnpack archive compressors.
@@ -74,4 +75,36 @@ public interface ArchiveCompressor {
      * @return {@code true} if directories are supported
      */
     boolean supportsDirectories();
+
+    /**
+     * Returns whether {@link #compress(List, File)} accepts several sources.
+     *
+     * @return {@code true} for the container formats of Arcana (ZIP, 7z, TAR
+     *         and its compressed forms, LHA, CAB); {@code false} by default
+     * @since 1.3.0
+     */
+    default boolean supportsSeveralSources() {
+        return false;
+    }
+
+    /**
+     * Compresses several files or directories into one archive. With one
+     * source, same as {@link #compress(File, File)}; with several, each one
+     * is stored under its own name (a directory with its name, then its
+     * content), relative to its parent directory.
+     *
+     * @param sources files or directories to compress (at least one)
+     * @param target  archive file to create
+     * @throws IOException if an I/O error occurs
+     * @throws UnsupportedOperationException with several sources, when
+     *         {@link #supportsSeveralSources()} is false
+     * @since 1.3.0
+     */
+    default void compress(final List<File> sources, final File target) throws IOException {
+        if (sources.size() == 1) {
+            compress(sources.get(0), target);
+            return;
+        }
+        throw new UnsupportedOperationException(getClass().getSimpleName() + " takes a single source");
+    }
 }

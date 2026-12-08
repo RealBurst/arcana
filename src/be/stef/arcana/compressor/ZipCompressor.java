@@ -112,6 +112,54 @@ public final class ZipCompressor implements ArchiveCompressor {
         else                             { compressEncrypted(source, out); }
     }
 
+    @Override
+    public boolean supportsSeveralSources() {
+        return true;
+    }
+
+    /** Several sources: each one under its own name (a directory with its name, then its content). */
+    @Override
+    public void compress(final List<File> sources, final File archive) throws IOException {
+        if (sources.size() == 1) {
+            compress(sources.get(0), archive);
+            return;
+        }
+        try (final FileOutputStream fos = new FileOutputStream(archive)) {
+            if (encryptMode == ENCRYPT_NONE) {
+                final BufferedOutputStream bos = new BufferedOutputStream(fos);
+                final ZipOutputStream zos = new ZipOutputStream(bos);
+                zos.setLevel(Deflater.DEFAULT_COMPRESSION);
+                for (final File s : sources) {
+                    final File abs = s.getAbsoluteFile();
+                    final File base = abs.getParentFile() != null ? abs.getParentFile() : abs;
+                    if (abs.isDirectory()) {
+                        final ZipEntry entry = new ZipEntry(relativePath(base, abs) + "/");
+                        entry.setTime(abs.lastModified());
+                        zos.putNextEntry(entry);
+                        zos.closeEntry();
+                        addDirPlain(base, abs, zos);
+                    } else {
+                        addFilePlain(base, abs, zos);
+                    }
+                }
+                zos.finish();
+                bos.flush();
+            } else {
+                final List<File> files = new ArrayList<File>();
+                final List<String> names = new ArrayList<String>();
+                for (final File s : sources) {
+                    final File abs = s.getAbsoluteFile();
+                    final File base = abs.getParentFile() != null ? abs.getParentFile() : abs;
+                    final int from = files.size();
+                    if (abs.isDirectory()) files.add(abs);
+                    collectFiles(abs, files);
+                    for (int i = from; i < files.size(); i++) names.add(relativePath(base, files.get(i)));
+                }
+                writeEncrypted(files, names, fos);
+            }
+        }
+    }
+
     // =========================================================================
     // Plain mode: delegate to standard ZipOutputStream
     // =========================================================================
@@ -187,12 +235,20 @@ public final class ZipCompressor implements ArchiveCompressor {
         final File base = abs.isDirectory() ? abs : abs.getParentFile();
         final List<File> files = new ArrayList<File>();
         collectFiles(abs, files);
+        final List<String> names = new ArrayList<String>();
+        for (final File f : files) names.add(relativePath(base, f));
+        writeEncrypted(files, names, out);
+    }
+
+    /** Writes {@code files} under {@code names} (same order). */
+    private void writeEncrypted(final List<File> files, final List<String> names, final OutputStream out) throws IOException {
 
         final List<CDRecord> cdRecords = new ArrayList<CDRecord>();
         final CountingOutputStream bos = new CountingOutputStream(new BufferedOutputStream(out)); // bos.count = current offset
 
-        for (final File file : files) {
-            final String name      = relativePath(base, file);
+        for (int fi = 0; fi < files.size(); fi++) {
+            final File file = files.get(fi);
+            final String name      = names.get(fi);
             if (file.isDirectory()) {
                 // Directory entry: stored, empty, never encrypted (keeps empty directories)
                 final byte[] dirName = (name + "/").getBytes("UTF-8");

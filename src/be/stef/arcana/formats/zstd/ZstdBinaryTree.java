@@ -42,7 +42,7 @@ import java.util.Arrays;
  * {@link #MAX_DISTANCE_3} bytes away.
  *
  * @author Stef
- * @since 1.2.2
+ * @since 1.3.0
  */
 final class ZstdBinaryTree {
 
