@@ -35,8 +35,11 @@ import javax.imageio.ImageIO;
  * and Information; on folders, Add to archive. The texts follow the Windows
  * display language at installation.
  * <p>
- * Each entry runs {@code javaw -cp "<Arcana folder>\*" ExplorerMain ...}:
- * no console window, and any Arcana jar of the folder is used, so that a new
+ * Each entry runs {@code cmd.exe /c start "" javaw -cp "<Arcana folder>\*"
+ * ExplorerMain ...}: cmd.exe finds javaw in the PATH at each click, so that
+ * the menu follows Java updates (Explorer itself did not find a bare
+ * "javaw.exe" and opened the "Open with" dialog instead); the console window
+ * of cmd.exe only flashes. Any Arcana jar of the folder is used, so that a new
  * version only replaces the jar. The registry is written by
  * {@code reg import} from a temporary .reg file (UTF-16), which keeps the
  * quotes and accents intact. The entries of Arcana 1.2 (Arcana Unpack,
@@ -49,7 +52,19 @@ final class MenuInstaller {
 
     private static final String FILES = "HKEY_CURRENT_USER\\Software\\Classes\\*\\shell\\";
     private static final String FOLDERS = "HKEY_CURRENT_USER\\Software\\Classes\\Directory\\shell\\";
-    private static final String[] OLD = {"Arcana1Unpack", "Arcana2List", "Arcana3Info"};
+    private static final String[] OLD = {"Arcana", "Arcana1Unpack", "Arcana2List", "Arcana3Info"};
+    /** Plain entries written by a test version, removed at installation. */
+    private static final String[] FLAT = {"Arcana1ExtractHere", "Arcana2ExtractTo", "Arcana3Add", "Arcana4List", "Arcana5Info"};
+    private static final String[][] FILE_ITEMS = {
+        {"1extracthere", "menu.extractHere", "extract-here"},
+        {"2extractto", "menu.extractTo", "extract-to"},
+        {"3add", "menu.add", "add"},
+        {"4list", "menu.list", "list"},
+        {"5info", "menu.info", "info"},
+    };
+    private static final String[][] FOLDER_ITEMS = {
+        {"1add", "menu.add", "add"},
+    };
     private static final String MAIN = "be.stef.arcana.explorer.ExplorerMain";
 
     private MenuInstaller() {
@@ -63,7 +78,7 @@ final class MenuInstaller {
     static int install(final File dir) throws IOException {
         final File ico = new File(dir, "arcana.ico");
         writeIcon(ico);
-        regImport(content(dir, ico, javaw()));
+        regImport(content(dir, ico));
         int jars = 0;
         final File[] files = dir.listFiles();
         if (files != null) {
@@ -76,19 +91,12 @@ final class MenuInstaller {
     }
 
     /** The .reg file of the menu. */
-    static String content(final File dir, final File ico, final String javaw) {
-        final String run = quote(javaw) + " -cp " + quote(new File(dir.getAbsoluteFile(), "*").getPath()) + " " + MAIN + " ";
+    static String content(final File dir, final File ico) {
+        final String run = "cmd.exe /c start \"\" javaw -cp " + quote(new File(dir.getAbsoluteFile(), "*").getPath()) + " " + MAIN + " ";
         final StringBuilder r = new StringBuilder("Windows Registry Editor Version 5.00\r\n\r\n");
         deletions(r);
-        final String[][] fileItems = {
-            {"1extracthere", "menu.extractHere", "extract-here"},
-            {"2extractto", "menu.extractTo", "extract-to"},
-            {"3add", "menu.add", "add"},
-            {"4list", "menu.list", "list"},
-            {"5info", "menu.info", "info"},
-        };
-        menu(r, FILES + "Arcana", ico, run, fileItems);
-        menu(r, FOLDERS + "Arcana", ico, run, new String[][] {{"1add", "menu.add", "add"}});
+        menu(r, FILES + "Arcana", ico, run, FILE_ITEMS);
+        menu(r, FOLDERS + "Arcana", ico, run, FOLDER_ITEMS);
         return r.toString();
     }
 
@@ -101,8 +109,9 @@ final class MenuInstaller {
 
     private static void deletions(final StringBuilder r) {
         for (final String k : OLD) r.append("[-").append(FILES).append(k).append("]\r\n\r\n");
-        r.append("[-").append(FILES).append("Arcana]\r\n\r\n");
         r.append("[-").append(FOLDERS).append("Arcana]\r\n\r\n");
+        for (final String k : FLAT) r.append("[-").append(FILES).append(k).append("]\r\n\r\n");
+        r.append("[-").append(FOLDERS).append("Arcana3Add]\r\n\r\n");
     }
 
     private static void menu(final StringBuilder r, final String key, final File ico, final String run, final String[][] items) {
@@ -133,17 +142,6 @@ final class MenuInstaller {
 
     private static String quote(final String s) {
         return "\"" + s + "\"";
-    }
-
-    /** javaw.exe of the PATH (survives Java updates), else the one running this program. */
-    static String javaw() {
-        final String path = System.getenv("PATH");
-        if (path != null) {
-            for (final String d : path.split(File.pathSeparator)) {
-                if (!d.trim().isEmpty() && new File(d.trim(), "javaw.exe").isFile()) return "javaw.exe";
-            }
-        }
-        return new File(new File(System.getProperty("java.home"), "bin"), "javaw.exe").getAbsolutePath();
     }
 
     private static void regImport(final String content) throws IOException {
