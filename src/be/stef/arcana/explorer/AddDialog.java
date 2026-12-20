@@ -24,7 +24,6 @@ import be.stef.arcana.plugin.PluginManager;
 
 import java.awt.CardLayout;
 import java.awt.Color;
-import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
@@ -42,7 +41,6 @@ import java.util.Map;
 import java.util.prefs.Preferences;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
-import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -50,13 +48,13 @@ import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.WindowConstants;
 import javax.swing.event.DocumentEvent;
@@ -113,9 +111,12 @@ final class AddDialog extends JFrame {
     private final CardLayout cards = new CardLayout();
     private final JPanel cardPanel = new JPanel(cards);
     private final JLabel status = new JLabel(" ");
+    private final JLabel src = new JLabel();
+    private final JButton compress = new JButton(Ui.text("button.compress"));
     private Format current;
     private boolean nameEdited;
     private boolean updatingName;
+    private boolean refreshing;
 
     /** One format of the list. */
     private static final class Format {
@@ -161,14 +162,44 @@ final class AddDialog extends JFrame {
         }
     }
 
-    /** Opens the window for {@code sources} (on the event thread). */
-    static void open(final List<File> sources) {
-        new AddDialog(sources).setVisible(true);
+    /**
+     * Opens the window as soon as possible, then gives it the other files of
+     * the Explorer selection as they arrive: "Compress" is enabled when the
+     * selection is complete. All methods run on the event thread.
+     */
+    static final class Pending implements SelectionCollector.Listener {
+        private AddDialog dialog;
+        private final List<File> early = new ArrayList<File>();
+        private boolean complete;
+
+        @Override
+        public void added(final File file) {
+            SwingUtilities.invokeLater(() -> {
+                if (dialog == null) early.add(file);
+                else dialog.addSource(file);
+            });
+        }
+
+        @Override
+        public void done() {
+            SwingUtilities.invokeLater(() -> {
+                complete = true;
+                if (dialog != null) dialog.selectionDone();
+            });
+        }
+
+        /** Opens the window for {@code first} and the files already received. */
+        void open(final List<File> first) {
+            final List<File> all = new ArrayList<File>(first);
+            for (final File f : early) if (!all.contains(f)) all.add(f);
+            dialog = new AddDialog(all, complete);
+            dialog.setVisible(true);
+        }
     }
 
-    private AddDialog(final List<File> sources) {
+    private AddDialog(final List<File> sources, final boolean complete) {
         super(Ui.text("add.title"));
-        this.sources = sources;
+        this.sources = new ArrayList<File>(sources);
         final File first = sources.get(0).getAbsoluteFile();
         this.folder = first.getParentFile() != null ? first.getParentFile() : first;
         setIconImages(Ui.icons());
@@ -191,12 +222,12 @@ final class AddDialog extends JFrame {
         formatBox.setBounds(fx, 52, 320, 24);
         cardPanel.setBorder(BorderFactory.createTitledBorder(Ui.text("add.options")));
         cardPanel.setBounds(14, 90, W - 28, 196);
-        final JLabel src = new JLabel(sources.size() == 1 ? Ui.text("add.sources.one", first.getName()) : Ui.text("add.sources.many", sources.size(), folder.getPath()));
+        sourceLabel();
         src.setBounds(14, 294, W - 28, 20);
         status.setForeground(new Color(0xB45309));
         status.setBounds(14, 316, W - 28, 20);
         final JButton defaults = new JButton(Ui.text("button.defaults"));
-        final JButton compress = new JButton(Ui.text("button.compress"));
+        compress.setEnabled(complete);
         final JButton cancel = new JButton(Ui.text("button.cancel"));
         final int dw = Ui.width(defaults, defaults.getText()) + 30;
         final int cw = Math.max(110, Math.max(Ui.width(compress, compress.getText()), Ui.width(cancel, cancel.getText())) + 30);
@@ -210,28 +241,9 @@ final class AddDialog extends JFrame {
             f.options = optionsFor(f);
             f.options.load(prefs);
             cardPanel.add(f.options, f.ext);
-            formatBox.addItem(f);
         }
-        formatBox.setMaximumRowCount(formats.size());
-        formatBox.setRenderer(new DefaultListCellRenderer() {
-            private static final long serialVersionUID = 1L;
-
-            @Override
-            public Component getListCellRendererComponent(final JList<?> list, final Object value, final int index, final boolean selected, final boolean focus) {
-                final Component c = super.getListCellRendererComponent(list, value, index, selected && (value == null || ((Format) value).allowed), focus);
-                if (value != null && !((Format) value).allowed) c.setForeground(UIManager.getColor("Label.disabledForeground"));
-                return c;
-            }
-        });
-        Format start = null;
-        final String last = prefs.get("format", "zip");
-        for (final Format f : formats) if (f.ext.equals(last) && f.allowed) start = f;
-        if (start == null) for (final Format f : formats) if (start == null && f.allowed) start = f;
-        current = start;
-        formatBox.setSelectedItem(start);
-        cards.show(cardPanel, start.ext);
-        setArchiveName(defaultName(start));
         formatBox.addActionListener(e -> formatChanged());
+        refreshFormats();
         archiveField.getDocument().addDocumentListener(new DocumentListener() {
             @Override
             public void insertUpdate(final DocumentEvent e) {
@@ -271,8 +283,6 @@ final class AddDialog extends JFrame {
     // =========================================================================
 
     private void loadFormats() {
-        final boolean several = sources.size() > 1;
-        final boolean directory = !several && sources.get(0).isDirectory();
         for (final BuiltinFormat b : FormatRegistry.builtins()) {
             if (!b.canCompress()) continue;
             try {
@@ -286,9 +296,10 @@ final class AddDialog extends JFrame {
             }
         }
         for (final PluginManager.PluginInfo info : PluginManager.get().getPlugins()) {
-            if (!info.isLoaded() || info.getPlugin().getExtensions().length == 0) continue;
             final ArcanaPlugin pl = info.getPlugin();
+            if (!info.isLoaded() || pl == null) continue; // an analyzer has no ArcanaPlugin
             try {
+                if (pl.getExtensions() == null || pl.getExtensions().length == 0) continue;
                 final ArchiveCompressor probe = pl.createCompressor(-1, null);
                 if (probe == null) continue;
                 final String ext = pl.getExtensions()[0];
@@ -299,7 +310,55 @@ final class AddDialog extends JFrame {
                 // a plugin that fails is left out
             }
         }
+    }
+
+    /**
+     * Lists the formats that can compress the current selection (gz, bz2, xz
+     * and zst only take one file), keeping the format chosen when it still can.
+     */
+    private void refreshFormats() {
+        final boolean several = sources.size() > 1;
+        final boolean directory = !several && sources.get(0).isDirectory();
         for (final Format f : formats) f.allowed = several ? f.several : directory ? f.directories : true;
+        Format keep = current != null && current.allowed ? current : null;
+        final String last = prefs.get("format", "zip");
+        if (keep == null) for (final Format f : formats) if (f.ext.equals(last) && f.allowed) keep = f;
+        if (keep == null) for (final Format f : formats) if (keep == null && f.allowed) keep = f;
+        refreshing = true;
+        formatBox.removeAllItems();
+        int n = 0;
+        for (final Format f : formats) {
+            if (!f.allowed) continue;
+            formatBox.addItem(f);
+            n++;
+        }
+        formatBox.setMaximumRowCount(n);
+        formatBox.setSelectedItem(keep);
+        refreshing = false;
+        if (keep != current) {
+            final Format old = current;
+            current = keep;
+            cards.show(cardPanel, keep.ext);
+            renamed(old);
+        }
+    }
+
+    /** Another file of the selection (event thread). */
+    private void addSource(final File file) {
+        if (sources.contains(file)) return;
+        sources.add(file);
+        sourceLabel();
+        refreshFormats();
+        if (!nameEdited) setArchiveName(defaultName(current));
+    }
+
+    /** The selection is complete (event thread). */
+    private void selectionDone() {
+        compress.setEnabled(true);
+    }
+
+    private void sourceLabel() {
+        src.setText(sources.size() == 1 ? Ui.text("add.sources.one", sources.get(0).getName()) : Ui.text("add.sources.many", sources.size(), folder.getPath()));
     }
 
     private Options optionsFor(final Format f) {
@@ -323,23 +382,23 @@ final class AddDialog extends JFrame {
     }
 
     private void formatChanged() {
+        if (refreshing) return;
         final Format f = (Format) formatBox.getSelectedItem();
         if (f == null || f == current) return;
-        if (!f.allowed) {
-            status.setText(Ui.text("add.singleFileOnly"));
-            formatBox.setSelectedItem(current);
-            return;
-        }
-        status.setText(" ");
         final Format old = current;
         current = f;
         cards.show(cardPanel, f.ext);
-        if (!nameEdited) {
-            setArchiveName(defaultName(f));
+        renamed(old);
+    }
+
+    /** The archive name after a change of format ({@code old}: previous format, or null). */
+    private void renamed(final Format old) {
+        if (!nameEdited || old == null) {
+            setArchiveName(defaultName(current));
         } else {
             String t = archiveField.getText();
             if (t.toLowerCase(Locale.ROOT).endsWith("." + old.ext)) t = t.substring(0, t.length() - old.ext.length() - 1);
-            setArchiveName(t + "." + f.ext);
+            setArchiveName(t + "." + current.ext);
         }
     }
 

@@ -530,6 +530,7 @@ public final class Arcana {
      * </pre>
      */
     public static void main(final String[] args) {
+        be.stef.arcana.explorer.ExplorerMain.repairMenu(); // Windows: the Explorer menu follows a Java that was removed
         PluginManager.enableDiscovery(); // the command-line tool loads the plugins of the default directories
         printPluginStatus();
         if (args.length > 0 && (args[0].equals("-v") || args[0].equals("--version") || args[0].equalsIgnoreCase("version"))) { System.out.println("Arcana " + versionLabel()); return; }

@@ -17,7 +17,7 @@ No native libraries. No JNI. No external dependencies. Runs on Java 8 or later.
 
 - **Extract** every supported format, including encrypted archives: ZIP (ZipCrypto and WinZip AES), 7z (AES-256, encrypted headers included), RAR 4 (AES-128) and RAR 5 (AES-256), with encrypted headers and multi-volume RAR archives, ARJ (garbled).
 - **Open archive-based files**: Office documents, OpenDocument files, EPUB books, Java and Android packages, Dia diagrams... (see [below](#archive-based-files)).
-- **Compress** to ZIP, 7z, TAR, TAR+GZIP, TAR+BZIP2, TAR+XZ, TAR+LZ4, TAR+Zstandard, GZIP, BZIP2, XZ, Zstandard, LHA and CAB: a file, a folder or several of them in one archive. Zstandard covers every level of the zstd tool (1 to 22 and the fast levels), with several threads and long distance matching.
+- **Compress** to ZIP, 7z, TAR, TAR+GZIP, TAR+BZIP2, TAR+XZ, TAR+LZ4, TAR+Zstandard, GZIP, BZIP2, XZ, Zstandard, LHA and CAB: a file, a folder or several of them in one archive. Zstandard covers every level of the zstd tool (1 to 22 and the fast levels), with several threads and long distance matching. 7z archives can also be written entry by entry, with Unix modes, symbolic links and the same bytes on any machine.
 - **Encrypt** ZIP archives (WinZip AES-256, or ZipCrypto from the library) and 7z archives (AES-256).
 - **Identify** any file: archive format, executable (PE / ELF / Mach-O), .NET single-file bundle, image with its dimensions, PDF, SQLite database, OLE2 document, font, media container...
 - **Recover** damaged archives: forced extraction that keeps everything readable, with a report on the state of each file.
@@ -109,12 +109,12 @@ Or get it from Maven Central (`io.github.realburst:arcana`):
 <dependency>
   <groupId>io.github.realburst</groupId>
   <artifactId>arcana</artifactId>
-  <version>1.3.1</version>
+  <version>1.4.0</version>
 </dependency>
 ```
 
 ```
-implementation 'io.github.realburst:arcana:1.3.1'
+implementation 'io.github.realburst:arcana:1.4.0'
 ```
 
 ---
@@ -122,7 +122,7 @@ implementation 'io.github.realburst:arcana:1.3.1'
 ## Command-line usage
 
 ```
-java -jar Arcana-v1.3.1.jar <command> [options]
+java -jar Arcana-v1.4.0.jar <command> [options]
 ```
 
 Run it without arguments to see the syntax of every command, and with `help` for the full description, the options and some examples.
@@ -213,10 +213,10 @@ on folders, **Add to archive...** (several selected items go into one archive). 
 - **Add to archive...**: the archive name, the format and its options (level, password, threads, long distance matching), default values marked; the last choices are remembered (not the password).
 
 1. Put `install-context-menu.cmd` and `uninstall-context-menu.cmd` in the folder of `Arcana-vX.Y.Z.jar` (plugins in its `plugins` subfolder; keep a single Arcana jar there).
-2. Run `install-context-menu.cmd` (current user only, no administrator rights). It also removes the entries of Arcana 1.2. Run it again if the folder moves; a new version only replaces the jar.
+2. Run `install-context-menu.cmd` (current user only, no administrator rights). It also removes the entries of Arcana 1.2. Run it again if the folder moves or to choose another Java; a new version only replaces the jar.
 3. `uninstall-context-menu.cmd` removes the menu.
 
-`javaw.exe` (Java 8 or later) must be on the `PATH`. On Windows 11 the menu is under **Show more options** (Shift+F10).
+The menu runs `%JAVA_HOME%\bin\javaw.exe` when `JAVA_HOME` is set, else the `javaw.exe` of the `PATH`, else the newest Java installed (Java 8 or later); if that Java is removed, the next `arcana` command repairs the menu. On Windows 11 the menu is under **Show more options** (Shift+F10).
 
 ---
 
@@ -249,6 +249,24 @@ try (ArchiveReader reader = Arcana.read(new File("upload.tar.gz"))) {
 // Password, limits, a stream instead of a file
 try (ArchiveReader reader = Arcana.withPassword(pwd).limits(ExtractionLimits.none()).reader(file)) { ... }
 try (ArchiveReader reader = Arcana.with(ArcanaFormat.TAR_GZ).reader(inputStream)) { ... }
+```
+
+#### Nested archives
+
+`identify()` tells what an entry is, with the same result as `Arcana.identify(File)`, so nested archives are recognized by their content, not by their extension. `toFile()` gives the content as a temporary file, deleted when the reader moves on. Call them before `openStream()`: the entry is decoded once, into that file.
+
+```java
+import be.stef.arcana.analyze.Identification;
+
+try (ArchiveReader reader = Arcana.read(new File("delivery.zip"))) {
+    for (ArchiveItem item : reader) {
+        if (item.getEntry().isDirectory()) continue;
+        Identification id = item.identify();
+        if ("archive".equals(id.category)) {
+            try (ArchiveReader nested = Arcana.read(item.toFile())) { ... }   // going down recursively: limit the depth
+        }
+    }
+}
 ```
 
 #### Extract one file or one folder
@@ -361,6 +379,36 @@ try (ZstdOutputStream zst = new ZstdOutputStream(new FileOutputStream("data.zst"
 ```
 
 `createCompressor` returns `null` for a format that Arcana can only extract.
+
+#### 7z entry by entry
+
+`SevenZOutputStream` writes a 7z archive entry by entry, in your order, with the path, time and Unix mode of each entry, directories and symbolic links. By default the LZMA2 encoder uses several threads and the bytes depend on the machine; `setThreads(1)` or `setBlockSize(n)` give the same bytes everywhere.
+
+```java
+import be.stef.arcana.formats.sevenz.SevenZEntry;
+import be.stef.arcana.formats.sevenz.SevenZOutputStream;
+import java.nio.file.Paths;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
+
+FileTime time = FileTime.from(Instant.parse("2026-01-01T00:00:00Z"));
+try (SevenZOutputStream out = new SevenZOutputStream(new File("app.7z"))) {
+    out.setThreads(1);                                   // same bytes on any machine (or setBlockSize(n))
+    SevenZEntry bin = new SevenZEntry();
+    bin.setName("app/bin");
+    bin.setDirectory(true);
+    bin.setUnixMode(040755);
+    out.putNextEntry(bin);
+    SevenZEntry run = new SevenZEntry();
+    run.setName("app/bin/run.sh");
+    run.setLastModifiedTime(time);
+    run.setUnixMode(0100755);
+    out.write(run, Paths.get("build/run.sh"));           // or write(entry, inputStream)
+    SevenZEntry link = new SevenZEntry();
+    link.setName("app/run");
+    out.putSymbolicLink(link, "bin/run.sh");
+}
+```
 
 ### Identify
 

@@ -121,6 +121,9 @@ public class Texts extends ListResourceBundle {
             {"install.win11", "On Windows 11, it is under \"Show more options\" (Shift+F10)."},
             {"install.severalJars", "Warning: several Arcana jars in {0}. Keep only one."},
             {"install.failed", "The menu could not be installed: {0}"},
+            {"install.java", "Java used by the menu: {0}"},
+            {"update.done", "The Arcana menu was updated (current user)."},
+            {"splash.starting", "Starting..."},
             {"uninstall.done", "The Arcana menu was removed."},
         };
     }

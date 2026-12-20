@@ -115,6 +115,9 @@ public class Texts_fr extends ListResourceBundle {
             {"install.win11", "Sous Windows 11, il se trouve dans \u00ab Afficher plus d'options \u00bb (Maj+F10)."},
             {"install.severalJars", "Attention : plusieurs JAR Arcana dans {0}. N'en gardez qu'un."},
             {"install.failed", "Le menu n'a pas pu \u00eatre install\u00e9 : {0}"},
+            {"install.java", "Java utilis\u00e9 par le menu : {0}"},
+            {"update.done", "Le menu Arcana a \u00e9t\u00e9 mis \u00e0 jour (utilisateur actuel)."},
+            {"splash.starting", "D\u00e9marrage..."},
             {"uninstall.done", "Le menu Arcana a \u00e9t\u00e9 retir\u00e9."},
         };
     }

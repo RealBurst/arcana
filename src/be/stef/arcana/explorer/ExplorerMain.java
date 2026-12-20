@@ -18,6 +18,11 @@ package be.stef.arcana.explorer;
 import be.stef.arcana.plugin.PluginManager;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import javax.swing.JOptionPane;
@@ -51,8 +56,9 @@ public final class ExplorerMain {
             System.exit(1);
         }
         Ui.init();
+        Thread.setDefaultUncaughtExceptionHandler(ExplorerMain::failed);
         final String cmd = args[0];
-        if (cmd.equals("install") || cmd.equals("uninstall")) {
+        if (cmd.equals("install") || cmd.equals("uninstall") || cmd.equals("update")) {
             System.exit(setup(cmd, args));
             return;
         }
@@ -65,16 +71,15 @@ public final class ExplorerMain {
         final File file = new File(args[1]).getAbsoluteFile();
         switch (cmd) {
             case "add": {
-                final List<File> selection = SelectionCollector.collect(file, "add");
-                if (selection == null) return; // handed to the program that shows the window
-                for (int i = 2; i < args.length; i++) {
+                final List<File> first = new ArrayList<File>();
+                for (int i = 1; i < args.length; i++) {
                     final File f = new File(args[i]).getAbsoluteFile();
-                    if (!selection.contains(f)) selection.add(f);
+                    if (f.exists() && !first.contains(f)) first.add(f);
                 }
-                final List<File> existing = new ArrayList<File>();
-                for (final File f : selection) if (f.exists()) existing.add(f);
-                if (existing.isEmpty()) return;
-                SwingUtilities.invokeLater(() -> AddDialog.open(existing));
+                if (first.isEmpty()) return;
+                final AddDialog.Pending pending = new AddDialog.Pending();
+                if (!SelectionCollector.collect(file, "add", pending)) return; // handed to the program that shows the window
+                SwingUtilities.invokeLater(() -> pending.open(first)); // at once: the other files of the selection follow
                 break;
             }
             case "extract-here":
@@ -100,14 +105,16 @@ public final class ExplorerMain {
         final String title = Ui.text("install.title");
         try {
             if (cmd.equals("uninstall")) {
-                MenuInstaller.uninstall();
+                MenuInstaller.uninstall(args.length > 1 ? new File(args[1]).getAbsoluteFile() : jarFolder());
                 System.out.println(Ui.text("uninstall.done"));
                 JOptionPane.showOptionDialog(null, Ui.text("uninstall.done"), title, JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, new String[] {Ui.text("button.ok")}, null);
                 return 0;
             }
             final File dir = args.length > 1 ? new File(args[1]).getAbsoluteFile() : jarFolder();
+            if (dir == null) throw new IOException("Arcana folder not found");
             final int jars = MenuInstaller.install(dir);
-            String msg = Ui.text("install.done") + "\n\n" + Ui.text("install.win11");
+            final String java = Ui.text("install.java", shown(MenuInstaller.javaw()));
+            String msg = cmd.equals("update") ? Ui.text("update.done") + "\n\n" + java : Ui.text("install.done") + "\n\n" + java + "\n\n" + Ui.text("install.win11");
             if (jars > 1) msg += "\n\n" + Ui.text("install.severalJars", dir.getPath());
             System.out.println(msg);
             JOptionPane.showOptionDialog(null, msg, title, JOptionPane.DEFAULT_OPTION, JOptionPane.INFORMATION_MESSAGE, null, new String[] {Ui.text("button.ok")}, null);
@@ -120,9 +127,54 @@ public final class ExplorerMain {
         }
     }
 
-    /** Folder of the jar holding this class. */
-    private static File jarFolder() throws Exception {
-        final File self = new File(ExplorerMain.class.getProtectionDomain().getCodeSource().getLocation().toURI());
-        return self.isFile() ? self.getParentFile() : self;
+    /**
+     * An unexpected error: javaw shows no console, so it is written to
+     * %TEMP%\arcana-explorer\error.log and shown in a message window.
+     */
+    private static void failed(final Thread t, final Throwable e) {
+        e.printStackTrace();
+        final File dir = new File(System.getProperty("java.io.tmpdir"), "arcana-explorer");
+        final File log = new File(dir, "error.log");
+        try {
+            dir.mkdirs();
+            try (PrintWriter w = new PrintWriter(new OutputStreamWriter(new FileOutputStream(log, true), StandardCharsets.UTF_8))) {
+                w.println(new java.util.Date() + " - Arcana " + System.getProperty("java.version"));
+                e.printStackTrace(w);
+                w.println();
+            }
+        } catch (final Exception ignored) {
+            // the window below still shows the error
+        }
+        Ui.error(null, Ui.text("error.message", Ui.describe(e)) + "\n\n" + log.getPath());
+    }
+
+    /** Folder of the jar holding this class, or null if unknown. */
+    static File jarFolder() {
+        try {
+            final File self = new File(ExplorerMain.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+            return self.isFile() ? self.getParentFile() : self;
+        } catch (final Exception e) {
+            return null;
+        }
+    }
+
+    /**
+     * Called when Arcana starts (command line): when the Java of the Explorer
+     * menu is gone, writes the menu again with the Java found now. Does nothing
+     * when the menu is not installed or still works; never fails.
+     */
+    public static void repairMenu() {
+        try {
+            final String javaw = MenuInstaller.repairIfNeeded();
+            if (javaw != null) System.err.println("Arcana: the Explorer menu now uses " + shown(javaw));
+        } catch (final RuntimeException ignored) {
+            // the command line goes on
+        }
+    }
+
+    /** The javaw of the menu as shown to the user (JAVA_HOME expanded). */
+    private static String shown(final String javaw) {
+        final String home = System.getenv("JAVA_HOME");
+        return javaw.startsWith("%JAVA_HOME%") && home != null ? javaw + " (" + home + ")" : javaw;
     }
 }

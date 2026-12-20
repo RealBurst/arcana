@@ -115,6 +115,9 @@ public class Texts_nl extends ListResourceBundle {
             {"install.win11", "In Windows 11 staat het onder \"Meer opties weergeven\" (Shift+F10)."},
             {"install.severalJars", "Let op: meerdere Arcana-jars in {0}. Bewaar er maar \u00e9\u00e9n."},
             {"install.failed", "Het menu kon niet worden ge\u00efnstalleerd: {0}"},
+            {"install.java", "Java gebruikt door het menu: {0}"},
+            {"update.done", "Het Arcana-menu is bijgewerkt (huidige gebruiker)."},
+            {"splash.starting", "Bezig met starten..."},
             {"uninstall.done", "Het Arcana-menu is verwijderd."},
         };
     }

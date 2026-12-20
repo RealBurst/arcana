@@ -115,6 +115,9 @@ public class Texts_de extends ListResourceBundle {
             {"install.win11", "Unter Windows 11 befindet es sich unter \"Weitere Optionen anzeigen\" (Umschalt+F10)."},
             {"install.severalJars", "Achtung: mehrere Arcana-JARs in {0}. Behalten Sie nur eines."},
             {"install.failed", "Das Men\u00fc konnte nicht installiert werden: {0}"},
+            {"install.java", "Vom Men\u00fc verwendetes Java: {0}"},
+            {"update.done", "Das Arcana-Men\u00fc wurde aktualisiert (aktueller Benutzer)."},
+            {"splash.starting", "Wird gestartet..."},
             {"uninstall.done", "Das Arcana-Men\u00fc wurde entfernt."},
         };
     }

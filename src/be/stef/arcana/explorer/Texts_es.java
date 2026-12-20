@@ -115,6 +115,9 @@ public class Texts_es extends ListResourceBundle {
             {"install.win11", "En Windows 11 est\u00e1 en \"Mostrar m\u00e1s opciones\" (May\u00fas+F10)."},
             {"install.severalJars", "Atenci\u00f3n: varios JAR de Arcana en {0}. Conserve solo uno."},
             {"install.failed", "No se pudo instalar el men\u00fa: {0}"},
+            {"install.java", "Java usado por el men\u00fa: {0}"},
+            {"update.done", "El men\u00fa Arcana se ha actualizado (usuario actual)."},
+            {"splash.starting", "Iniciando..."},
             {"uninstall.done", "Se ha quitado el men\u00fa Arcana."},
         };
     }

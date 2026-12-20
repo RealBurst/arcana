@@ -122,7 +122,9 @@ public abstract class ArchiveReader implements Iterable<ArchiveItem>, Closeable 
 
     /** Item whose content stream is counted against the limits of this reader. */
     protected final ArchiveItem item(final ArcanaEntry entry, final ArchiveItem.Opener opener) {
-        return new ArchiveItem(entry, opener == null ? null : () -> new CountingStream(opener.open(), entry.getName()));
+        final ArchiveItem it = new ArchiveItem(entry, opener == null ? null : () -> new CountingStream(opener.open(), entry.getName()));
+        it.limits = limits; // free space check of identify() / toFile()
+        return it;
     }
 
     /**
