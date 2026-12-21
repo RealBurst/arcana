@@ -160,7 +160,7 @@ jobs:
           DIR="io/github/realburst/arcana/$VERSION"
           mkdir -p "$DIR"
           cp "jar/Arcana-v$VERSION.jar" "$DIR/arcana-$VERSION.jar"
-          jar cf "$DIR/arcana-$VERSION-sources.jar" -C src .
+          jar cf "$DIR/arcana-$VERSION-sources.jar" -C src . -C . LICENSE -C . NOTICE
           javadoc -quiet -Xdoclint:none -encoding UTF-8 -sourcepath src -subpackages be.stef.arcana -d javadoc
           test -f javadoc/index.html
           jar cf "$DIR/arcana-$VERSION-javadoc.jar" -C javadoc .

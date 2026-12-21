@@ -47,12 +47,17 @@ public final class RarRangeDecoder implements Ppmd7RangeDecoder {
         this.in = in;
     }
 
-    /** RangeCoder::InitDecoder: reads 4 bytes. */
-    public void init() throws IOException {
+    /**
+     * RangeCoder::InitDecoder: reads 4 bytes.
+     *
+     * @return false when the 4 bytes are all 0xFF, which no encoder writes (damaged data)
+     */
+    public boolean init() throws IOException {
         low = 0;
         code = 0;
         range = MASK;
         for (int i = 0; i < 4; i++) code = ((code << 8) | (in.read() & 0xFF)) & MASK;
+        return code != MASK;
     }
 
     @Override

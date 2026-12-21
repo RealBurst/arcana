@@ -120,6 +120,20 @@ public class Ppmd7 {
     }
 
     /** Ppmd7_Init. */
+    /** Size of the model memory in bytes, as given to the constructor. */
+    public int getSize() {
+        return size;
+    }
+
+    /**
+     * Sets the escape frequency used when the model creates successors before
+     * the first binary context update. RAR 3.x/4.x sets it to the escape
+     * character of the PPMd block (as libarchive does); 7z keeps 0.
+     */
+    public void setInitEsc(final int initEsc) {
+        this.initEsc = initEsc;
+    }
+
     public void init(final int order) {
         maxOrder = order;
         restartModel();

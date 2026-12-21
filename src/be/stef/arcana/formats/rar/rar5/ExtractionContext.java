@@ -16,7 +16,7 @@
 package be.stef.arcana.formats.rar.rar5;
 
 import be.stef.arcana.formats.rar.util.SafePathBuilder;
-import be.stef.arcana.formats.rar.rar5.decompress.Rar5LZDecoder;
+import be.stef.arcana.formats.rar.rar5.decompress.Rar5Unpacker;
 
 /**
  * Per-thread extraction context: groups the mutable objects that must NOT be
@@ -39,7 +39,7 @@ import be.stef.arcana.formats.rar.rar5.decompress.Rar5LZDecoder;
 public final class ExtractionContext {
 
     /** LZ decoder; may be null (lazily created on first use). */
-    public Rar5LZDecoder decoder;
+    public Rar5Unpacker decoder;
 
     /** Safe path builder; never null after construction. */
     public final SafePathBuilder pathBuilder;

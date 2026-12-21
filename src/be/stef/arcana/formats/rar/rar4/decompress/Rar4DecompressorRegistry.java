@@ -33,8 +33,9 @@ public class Rar4DecompressorRegistry {
 
     public Rar4DecompressorRegistry() {
         register(new StoreDecompressor());
-        register(new Lz77Decompressor());
-        // PPMd (method 0x35 "Best") is handled by Lz77Decompressor: RAR3 switches between LZ and PPMd blocks inside a file
+        register(new Rar4Unpacker());   // RAR 2.9 - 4.x: LZ and PPMd blocks, filters
+        register(new Rar20Unpacker());  // RAR 2.0 / 2.6 (audio mode included)
+        register(new Rar15Unpacker());  // RAR 1.5
     }
 
     /**

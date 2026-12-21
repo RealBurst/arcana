@@ -449,6 +449,21 @@ public final class Rar5Crypto {
      * @return array with derived keys (HashKey)
      * @throws Exception if key derivation fails
      */
+    /**
+     * Checks a BLAKE2sp digest. When {@code crypto} is given and asks for a MAC,
+     * the stored value is HMAC-SHA256(hash key, digest), as for the CRC32.
+     *
+     * @param crypto the crypto record of the file, or null when the stored hash is the plain digest
+     */
+    public static boolean verifyBlake2sp(byte[] digest, byte[] expected, String password, Rar5ExtraCrypto crypto) throws Exception {
+        if (crypto != null && crypto.useMAC()) {
+            Mac hmac = Mac.getInstance("HmacSHA256");
+            hmac.init(new SecretKeySpec(deriveCrcHashKeyN16_Standard(password, crypto), "HmacSHA256"));
+            digest = hmac.doFinal(digest);
+        }
+        return Arrays.equals(digest, expected);
+    }
+
     public static byte[] deriveCrcHashKeyN16_Standard(String password, Rar5ExtraCrypto crypto) throws Exception {
         final int CRC_HASH_KEY_OFFSET_STANDARD = 16; 
         int baseIterations = 1 << crypto.getKdfIterationExponent(); 

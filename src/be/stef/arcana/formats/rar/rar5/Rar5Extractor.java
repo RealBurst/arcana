@@ -50,8 +50,7 @@ import be.stef.arcana.formats.rar.rar5.ExtractionContext;
 import be.stef.arcana.formats.rar.rar5.blocks.Rar5FileBlock;
 import be.stef.arcana.formats.rar.rar5.blocks.Rar5MainArchiveBlock;
 import be.stef.arcana.formats.rar.rar5.crypto.Rar5Crypto;
-import be.stef.arcana.formats.rar.rar5.decompress.Rar5LZDecoder;
-import be.stef.arcana.formats.rar.rar5.decompress.Rar5PropertyEncoder;
+import be.stef.arcana.formats.rar.rar5.decompress.Rar5Unpacker;
 import be.stef.arcana.formats.rar.rar5.extra.Rar5ExtraCrypto;
 import be.stef.arcana.util.NullOutputStream;
 import java.util.concurrent.ExecutorService;
@@ -561,7 +560,9 @@ public class Rar5Extractor {
             // BLAKE2sp check (if archive uses BLAKE2sp instead of / in addition to CRC32)
             if (needBlake2) {
                 try {
-                    boolean blake2ok = blake2Acc.matches(extraHash.getHash());
+                    // same rule as the CRC32: HMAC for an encrypted file, plain digest when the headers are encrypted
+                    Rar5ExtraCrypto hashCrypto = file.isEncrypted() && !ctx.encryptedHeaders ? file.getCrypto() : null;
+                    boolean blake2ok = Rar5Crypto.verifyBlake2sp(blake2Acc.digest(), extraHash.getHash(), password, hashCrypto);
                     if (!blake2ok) {
                         System.out.println("BLAKE2sp mismatch for: " + file.getFileName());
                         outFile.delete();
@@ -641,18 +642,8 @@ public class Rar5Extractor {
 
            // All other compression methods 1 => 5
            if (ctx.decoder == null) {
-               ctx.decoder = new Rar5LZDecoder();
-           } else if (!file.isSolid()) {
-               ctx.decoder.reset();
+               ctx.decoder = new Rar5Unpacker();
            }
-
-           byte[] properties = Rar5PropertyEncoder.encodeWindowSize(
-               file.getWindowSize(),
-               file.isSolid(),
-               file.isV7()
-           );
-
-           ctx.decoder.setDecoderProperties(properties);
 
            try (OutputStream fos = RarOutput.open(outputFile, entryOf(file));
                 BufferedOutputStream bos = new BufferedOutputStream(fos, 1 << 18)) {
@@ -665,7 +656,7 @@ public class Rar5Extractor {
                    progressOut = (ProgressOutputStream) targetOut;
                }
 
-               ctx.decoder.decode(input, targetOut, null, unpackedSize, null);
+               ctx.decoder.unpack(input, targetOut, unpackedSize, file.getWindowSize(), file.isSolid(), file.isV7());
 
                if (progressOut != null) {
                    progressOut.finish();
@@ -700,23 +691,13 @@ public class Rar5Extractor {
             }
             
             if (ctx.decoder == null) {
-                ctx.decoder = new Rar5LZDecoder();
-            } else if (!file.isSolid()) {
-                ctx.decoder.reset();
+                ctx.decoder = new Rar5Unpacker();
             }
-            
-            byte[] properties = Rar5PropertyEncoder.encodeWindowSize(
-                  file.getWindowSize(),
-                  file.isSolid(),
-                  file.isV7()
-            );
-            
-            ctx.decoder.setDecoderProperties(properties);
             
             // Decode into an OutputStream that discards everything
             OutputStream nullOut = new NullOutputStream();
             
-            ctx.decoder.decode(input, nullOut, null, unpackedSize, null);
+            ctx.decoder.unpack(input, nullOut, unpackedSize, file.getWindowSize(), file.isSolid(), file.isV7());
         } catch (IOException e) {
             throw new IOException("Failed to decode skipped solid file " + file.getFileName() + " (needed for the following files): " + e.getMessage(), e);
         } catch (RuntimeException e) {
@@ -804,7 +785,7 @@ public class Rar5Extractor {
                     continue;
                 }
 
-                be.stef.arcana.formats.rar.rar5.extra.Rar5ExtraHash extraHash = head.getHash();
+                be.stef.arcana.formats.rar.rar5.extra.Rar5ExtraHash extraHash = lf.hash; // full-file hash: last chunk wins
                 boolean needBlake2 = extraHash != null && extraHash.isBlake2sp();
                 CRC32 crcAcc = lf.hasCrc ? new CRC32() : null;
                 Blake2sp.Digest blake2Acc = needBlake2 ? new Blake2sp.Digest() : null;
@@ -840,7 +821,8 @@ public class Rar5Extractor {
                 // BLAKE2sp check
                 if (needBlake2) {
                     try {
-                        boolean blake2ok = blake2Acc.matches(extraHash.getHash());
+                        Rar5ExtraCrypto hashCrypto = head.isEncrypted() && !headerEncrypted ? lf.last.getCrypto() : null;
+                        boolean blake2ok = Rar5Crypto.verifyBlake2sp(blake2Acc.digest(), extraHash.getHash(), password, hashCrypto);
                         if (!blake2ok) {
                             System.out.println("BLAKE2sp mismatch for: " + head.getFileName());
                             outFile.delete();
@@ -949,6 +931,8 @@ public class Rar5Extractor {
         long          unpackedSize;  // full unpacked size (from the first chunk)
         long          crc;           // full-file CRC (last chunk wins)
         boolean       hasCrc;
+        be.stef.arcana.formats.rar.rar5.extra.Rar5ExtraHash hash; // full-file hash (last chunk wins)
+        Rar5FileBlock last;          // last chunk (its crypto keys the hash MAC)
         final java.util.List<Rar5MultiVolumeInputStream.Segment> segments =
                 new java.util.ArrayList<>();
     }
@@ -997,6 +981,8 @@ public class Rar5Extractor {
                             source, fb.getDataStart(), size));
                     current.crc    = fb.getCRC();
                     current.hasCrc = fb.hasCRC();
+                    current.hash   = fb.getHash();
+                    current.last   = fb;
                 } else {
                     current = new LogicalFile5();
                     current.head         = fb;
@@ -1004,6 +990,8 @@ public class Rar5Extractor {
                     current.unpackedSize = fb.getUnpackedSize();
                     current.crc          = fb.getCRC();
                     current.hasCrc       = fb.hasCRC();
+                    current.hash         = fb.getHash();
+                    current.last         = fb;
                     current.segments.add(new Rar5MultiVolumeInputStream.Segment(
                             source, fb.getDataStart(), size));
                     result.add(current);

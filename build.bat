@@ -96,6 +96,11 @@ echo Main-Class: be.stef.arcana.Arcana> "%TEMP%\arcana_manifest.txt"
 echo Implementation-Title: Arcana>> "%TEMP%\arcana_manifest.txt"
 echo Implementation-Version: %ARCANA_VERSION%>> "%TEMP%\arcana_manifest.txt"
 echo Implementation-Vendor: Stephane Bury>> "%TEMP%\arcana_manifest.txt"
+if not exist "%BIN%\META-INF" mkdir "%BIN%\META-INF"
+copy /y "%ROOT%LICENSE" "%BIN%\META-INF\LICENSE" >nul
+if errorlevel 1 exit /b 1
+copy /y "%ROOT%NOTICE" "%BIN%\META-INF\NOTICE" >nul
+if errorlevel 1 exit /b 1
 jar cfm "%ARCANA_JAR%" "%TEMP%\arcana_manifest.txt" -C "%BIN%" .
 if errorlevel 1 exit /b 1
 del /f /q "%TEMP%\arcana_manifest.txt"

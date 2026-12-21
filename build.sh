@@ -53,6 +53,7 @@ do_build_arcana() {
         echo "Implementation-Version: $ARCANA_VERSION"
         echo "Implementation-Vendor: Stephane Bury"
     } > "$manifest"
+    mkdir -p "$bin/META-INF" && cp "$ROOT/LICENSE" "$ROOT/NOTICE" "$bin/META-INF/" || return 1
     jar cfm "$ARCANA_JAR" "$manifest" -C "$bin" . || return 1
     echo "Done: $ARCANA_JAR"
     return 0

@@ -1,0 +1,75 @@
+Arcana
+Copyright 2026 Stephane BURY
+
+This product is licensed under the Apache License, Version 2.0.
+
+This product includes software developed at The Apache Software Foundation
+(https://www.apache.org/): parts of Apache Commons Compress, adapted in the
+files that carry the Apache Software Foundation license header.
+
+The RAR5 decompression code (src/be/stef/arcana/formats/rar/rar5/decompress/Rar5Unpacker.java)
+is a Java port of the RAR5 reader of libarchive
+(libarchive/archive_read_support_format_rar5.c), distributed under the
+2-clause BSD license:
+
+  Copyright (c) 2018 Grzegorz Antoniak (http://antoniak.org)
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions
+  are met:
+  1. Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in the
+     documentation and/or other materials provided with the distribution.
+
+  THIS SOFTWARE IS PROVIDED BY THE AUTHOR(S) ``AS IS'' AND ANY EXPRESS OR
+  IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES
+  OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+  IN NO EVENT SHALL THE AUTHOR(S) BE LIABLE FOR ANY DIRECT, INDIRECT,
+  INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+  NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+  THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+  THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+The RAR4 decompression code (src/be/stef/arcana/formats/rar/rar4/decompress/Rar4Unpacker.java)
+is a Java port of the RAR reader of libarchive
+(libarchive/archive_read_support_format_rar.c), distributed under the
+2-clause BSD license (same terms as above):
+
+  Copyright (c) 2003-2007 Tim Kientzle
+  Copyright (c) 2011 Andres Mejia
+  All rights reserved.
+
+The RAR 1.5 and RAR 2.0 decompression code
+(src/be/stef/arcana/formats/rar/rar4/decompress/Rar15Unpacker.java and
+Rar20Unpacker.java)
+is a Java port of KaitoKit (https://github.com/shunnag/kaitokit),
+distributed under the MIT License:
+
+  Copyright (c) 2026 shunnag
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+The BLAKE2sp implementation (src/be/stef/arcana/formats/rar/util/Blake2sp.java)
+follows the BLAKE2 reference implementation (https://github.com/BLAKE2/BLAKE2),
+available under CC0 1.0, OpenSSL or Apache License 2.0.

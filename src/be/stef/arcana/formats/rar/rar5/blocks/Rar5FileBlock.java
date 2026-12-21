@@ -192,25 +192,6 @@ public class Rar5FileBlock extends Rar5Block {
         return base << (12 + getDictSizeMain());
     }
     
-    /**
-     * Builds the 2-byte decoder properties array.
-     * 
-     * <p>Format:</p>
-     * <ul>
-     *   <li>props[0] = DictSizeMain</li>
-     *   <li>props[1] = (DictSizeFrac &lt;&lt; 3) | (version &lt;&lt; 1) | (solid ? 1 : 0)</li>
-     * </ul>
-     * 
-     * @return decoder properties array
-     */
-    public byte[] getDecoderProperties() {
-        int version = getAlgoVersionHuffRev();
-        byte[] props = new byte[2];
-        props[0] = (byte) getDictSizeMain();
-        props[1] = (byte) ((getDictSizeFrac() << 3) | (version << 1) | (isSolid() ? 1 : 0));
-        return props;
-    }
-    
     @Override
     public boolean parseSpecificData(byte[] data, int offset, int endExclusive) {
         try {
