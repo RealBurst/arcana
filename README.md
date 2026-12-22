@@ -109,12 +109,12 @@ Or get it from Maven Central (`io.github.realburst:arcana`):
 <dependency>
   <groupId>io.github.realburst</groupId>
   <artifactId>arcana</artifactId>
-  <version>1.4.0</version>
+  <version>{latest-release}</version>
 </dependency>
 ```
 
 ```
-implementation 'io.github.realburst:arcana:1.4.0'
+implementation 'io.github.realburst:arcana:{latest-release}'
 ```
 
 ---
@@ -122,7 +122,7 @@ implementation 'io.github.realburst:arcana:1.4.0'
 ## Command-line usage
 
 ```
-java -jar Arcana-v1.4.0.jar <command> [options]
+java -jar Arcana-v{latest-release}.jar <command> [options]
 ```
 
 Run it without arguments to see the syntax of every command, and with `help` for the full description, the options and some examples.
